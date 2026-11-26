@@ -1,0 +1,6 @@
+{
+  "meta": {
+    "title": "Conversation favorites",
+    "description": "A favorites board in the sidebar for saving and organizing conversation excerpts. A star in a completed reply's action row saves the whole exchange; select text in the conversation and right-click to save that excerpt, which is serialized back to Markdown so its layout survives. Right-click a card to pin, rename, lock, print, export Markdown, or delete. A locked favorite exports as an encrypted Markdown document, and the Import button in the board header reads those files back — no password is needed to import one, only to open the card. Clicking a card expands it from its own position into a full page, and a locked card asks for its password at the centre of that page; drag a card to reorder it while the other cards slide aside."
+  }
+}
