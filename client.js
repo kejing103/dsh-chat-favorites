@@ -102,6 +102,14 @@ window.__ModuleLoader__.load({
       'error.titleEmpty': '标题不能为空。',
       'source.session': '会话 {id}',
       'source.turn': '第 {n} 轮',
+      'session.lock': '加密会话',
+      'session.unlock': '取消会话加密',
+      'dialog.sessionLock': '给会话设置密码',
+      'dialog.sessionLockTip': '设置后，打开这个会话需要先输入密码；密码只保存在本机。',
+      'dialog.sessionUnlock': '输入会话密码',
+      'dialog.sessionUnlockTip': '这个会话已加密，输入密码后进入。',
+      'dialog.sessionUnlockRemove': '取消会话加密',
+      'dialog.sessionUnlockRemoveTip': '输入密码确认后，这个会话将不再需要密码。',
     }
 
     const en = {
@@ -178,6 +186,14 @@ window.__ModuleLoader__.load({
       'error.titleEmpty': 'The title cannot be empty.',
       'source.session': 'Session {id}',
       'source.turn': 'Turn {n}',
+      'session.lock': 'Lock session',
+      'session.unlock': 'Unlock session',
+      'dialog.sessionLock': 'Set a session password',
+      'dialog.sessionLockTip': 'Opening this session will ask for this password. It stays on this machine.',
+      'dialog.sessionUnlock': 'Session password',
+      'dialog.sessionUnlockTip': 'This session is locked. Enter its password to open it.',
+      'dialog.sessionUnlockRemove': 'Remove the session lock',
+      'dialog.sessionUnlockRemoveTip': 'Enter the password to confirm; the session will no longer ask for one.',
     }
 
     let tr = (key) => key
@@ -2688,6 +2704,306 @@ window.__ModuleLoader__.load({
       return h(React.Fragment, null, nodes)
     }
 
+    /* ----------------------------------------------------------- session locks */
+
+    const SESSION_LOCK_KEY = 'dsh.chat.session-locks.v1'
+    /* The password is never stored: the lock holds a verifier string that only
+       the right password decrypts. */
+    const SESSION_LOCK_VERIFIER = 'dsh-chat-favorites/session-lock'
+
+    function readSessionLocks() {
+      const empty = {}
+      let raw = null
+      try {
+        raw = window.localStorage.getItem(SESSION_LOCK_KEY)
+      } catch (error) {
+        return empty
+      }
+      if (raw === null) return empty
+      let parsed = null
+      try {
+        parsed = JSON.parse(raw)
+      } catch (error) {
+        return empty
+      }
+      if (!isRecord(parsed)) return empty
+      const locks = {}
+      Object.keys(parsed).forEach((sessionId) => {
+        const lock = parsed[sessionId]
+        if (isRecord(lock)
+          && typeof lock.salt === 'string'
+          && typeof lock.iv === 'string'
+          && typeof lock.ct === 'string') {
+          locks[sessionId] = { v: 1, salt: lock.salt, iv: lock.iv, ct: lock.ct }
+        }
+      })
+      return locks
+    }
+
+    let sessionLocks = readSessionLocks()
+    /* Unlocked for this page load only: a reload asks again. */
+    const unlockedSessions = new Set()
+    const sessionLockListeners = new Set()
+
+    function notifySessionLocks() {
+      sessionLockListeners.forEach((listener) => {
+        try {
+          listener()
+        } catch (error) {
+          /* one broken subscriber must not freeze the others */
+        }
+      })
+    }
+
+    function subscribeSessionLocks(listener) {
+      sessionLockListeners.add(listener)
+      return () => {
+        sessionLockListeners.delete(listener)
+      }
+    }
+
+    function writeSessionLocks(next) {
+      try {
+        window.localStorage.setItem(SESSION_LOCK_KEY, JSON.stringify(next))
+        return true
+      } catch (error) {
+        return false
+      }
+    }
+
+    async function addSessionLock(sessionId, password) {
+      let lock = null
+      try {
+        lock = await lockText(SESSION_LOCK_VERIFIER, password)
+      } catch (error) {
+        return { ok: false, error: fmt('error.crypto') }
+      }
+      const next = Object.assign({}, sessionLocks)
+      next[sessionId] = lock
+      if (!writeSessionLocks(next)) return { ok: false, error: fmt('error.storage') }
+      sessionLocks = next
+      /* Locking does not unlock: the next open of this row asks for the password. */
+      unlockedSessions.delete(sessionId)
+      notifySessionLocks()
+      return { ok: true }
+    }
+
+    async function checkSessionPassword(sessionId, password) {
+      const lock = sessionLocks[sessionId]
+      if (lock === undefined) return { ok: false, error: fmt('error.empty') }
+      if (!cryptoAvailable()) return { ok: false, error: fmt('error.crypto') }
+      try {
+        const plain = await unlockText(lock, password)
+        return plain === SESSION_LOCK_VERIFIER ? { ok: true } : { ok: false, error: fmt('error.password') }
+      } catch (error) {
+        return { ok: false, error: fmt('error.password') }
+      }
+    }
+
+    function dropSessionLock(sessionId) {
+      const next = Object.assign({}, sessionLocks)
+      delete next[sessionId]
+      if (!writeSessionLocks(next)) return false
+      sessionLocks = next
+      unlockedSessions.delete(sessionId)
+      notifySessionLocks()
+      return true
+    }
+
+    /* One gate at a time, shared by the row menu and the click guard. */
+    const sessionGate = {
+      value: null,
+      listeners: new Set(),
+      open(next) {
+        sessionGate.value = next
+        sessionGate.listeners.forEach((listener) => listener())
+      },
+      close() {
+        sessionGate.value = null
+        sessionGate.listeners.forEach((listener) => listener())
+      },
+      subscribe(listener) {
+        sessionGate.listeners.add(listener)
+        return () => {
+          sessionGate.listeners.delete(listener)
+        }
+      },
+    }
+
+    /** Session rows carry `data-row-key="session:<id>"`; the guard reads it. */
+    function lockedSessionFor(target) {
+      if (!(target instanceof Element)) return null
+      if (target.closest('.cf-scrim, .cf-menu, .cf-ctx')) return null
+      const row = target.closest('[data-row-key^="session:"]')
+      if (row === null) return null
+      const key = row.getAttribute('data-row-key') || ''
+      const sessionId = key.slice('session:'.length)
+      if (sessionId === '') return null
+      if (sessionLocks[sessionId] === undefined) return null
+      if (unlockedSessions.has(sessionId)) return null
+      return row
+    }
+
+    function SessionLockMenu(props) {
+      const [, bump] = useState(0)
+      useEffect(() => subscribeSessionLocks(() => bump((value) => value + 1)), [])
+      const useMenuOpenState = props.useMenuOpenState
+      const menuState = typeof useMenuOpenState === 'function' ? useMenuOpenState() : null
+      const setMenuOpen = menuState === null || typeof menuState[1] !== 'function' ? () => {} : menuState[1]
+      const sessionId = props.sessionId
+      const locked = sessionLocks[sessionId] !== undefined
+      return h('button', {
+        type: 'button',
+        role: 'menuitem',
+        className: 'cf-session-menu-item',
+        onClick: (event) => {
+          event.preventDefault()
+          event.stopPropagation()
+          setMenuOpen(false)
+          sessionGate.open({ sessionId, mode: locked ? 'unlock-remove' : 'lock', replay: null })
+        },
+      }, locked ? fmt('session.unlock') : fmt('session.lock'))
+    }
+
+    function SessionLockGate() {
+      const [, bump] = useState(0)
+      const [password, setPassword] = useState('')
+      const [confirm, setConfirm] = useState('')
+      const [error, setError] = useState('')
+      const [busy, setBusy] = useState(false)
+
+      useEffect(() => sessionGate.subscribe(() => {
+        setPassword('')
+        setConfirm('')
+        setError('')
+        setBusy(false)
+        bump((value) => value + 1)
+      }), [])
+
+      /* Stop a locked Session from opening by row click or Enter. */
+      useEffect(() => {
+        const guard = (event) => {
+          if (sessionGate.value !== null) return
+          const row = lockedSessionFor(event.target)
+          if (row === null) return
+          event.preventDefault()
+          event.stopPropagation()
+          if (typeof event.stopImmediatePropagation === 'function') event.stopImmediatePropagation()
+          const key = row.getAttribute('data-row-key') || ''
+          sessionGate.open({ sessionId: key.slice('session:'.length), mode: 'unlock', replay: row })
+        }
+        const onClick = (event) => guard(event)
+        const onKeyDown = (event) => {
+          if (event.key !== 'Enter' && event.key !== ' ') return
+          guard(event)
+        }
+        document.addEventListener('click', onClick, true)
+        document.addEventListener('keydown', onKeyDown, true)
+        return () => {
+          document.removeEventListener('click', onClick, true)
+          document.removeEventListener('keydown', onKeyDown, true)
+        }
+      }, [])
+
+      const gate = sessionGate.value
+      if (gate === null) return null
+
+      const mode = gate.mode
+      const title = mode === 'lock'
+        ? fmt('dialog.sessionLock')
+        : (mode === 'unlock-remove' ? fmt('dialog.sessionUnlockRemove') : fmt('dialog.sessionUnlock'))
+      const tip = mode === 'lock'
+        ? fmt('dialog.sessionLockTip')
+        : (mode === 'unlock-remove' ? fmt('dialog.sessionUnlockRemoveTip') : fmt('dialog.sessionUnlockTip'))
+
+      const submit = async () => {
+        if (busy) return
+        if (password === '') {
+          setError(fmt('error.emptyPassword'))
+          return
+        }
+        if (mode === 'lock') {
+          if (password.length < 4) {
+            setError(fmt('error.short'))
+            return
+          }
+          if (password !== confirm) {
+            setError(fmt('error.mismatch'))
+            return
+          }
+          setBusy(true)
+          const result = await addSessionLock(gate.sessionId, password)
+          setBusy(false)
+          if (!result.ok) {
+            setError(result.error)
+            return
+          }
+          sessionGate.close()
+          return
+        }
+        setBusy(true)
+        const result = await checkSessionPassword(gate.sessionId, password)
+        setBusy(false)
+        if (!result.ok) {
+          setError(result.error)
+          return
+        }
+        if (mode === 'unlock') {
+          unlockedSessions.add(gate.sessionId)
+          const replay = gate.replay
+          sessionGate.close()
+          if (replay !== null && replay !== undefined && typeof replay.click === 'function') replay.click()
+          return
+        }
+        dropSessionLock(gate.sessionId)
+        sessionGate.close()
+      }
+
+      return h(Modal, {
+        title,
+        onClose: () => sessionGate.close(),
+        footer: h(React.Fragment, null,
+          h('button', {
+            type: 'button',
+            className: 'cf-btn',
+            onClick: () => sessionGate.close(),
+          }, fmt('action.cancel')),
+          h('button', {
+            type: 'button',
+            className: 'cf-btn is-primary',
+            disabled: busy,
+            onClick: submit,
+          }, fmt(mode === 'lock' ? 'action.save' : (mode === 'unlock-remove' ? 'action.confirm' : 'action.unlock')))),
+      },
+      h('p', { className: 'cf-hint' }, tip),
+      h(Field, {
+        label: fmt('dialog.password'),
+        type: 'password',
+        value: password,
+        autoComplete: 'new-password',
+        autoFocus: true,
+        onChange: (next) => {
+          setPassword(next)
+          setError('')
+        },
+        onEnter: mode === 'lock' ? undefined : submit,
+      }),
+      mode === 'lock'
+        ? h(Field, {
+          label: fmt('dialog.passwordConfirm'),
+          type: 'password',
+          value: confirm,
+          autoComplete: 'new-password',
+          onChange: (next) => {
+            setConfirm(next)
+            setError('')
+          },
+          onEnter: submit,
+        })
+        : null,
+      h(ErrorLine, { text: error }))
+    }
+
     /* ------------------------------------------------------------------- style */
 
     /* One source of truth: the page and the exported document share these. */
@@ -2782,7 +3098,7 @@ h5.cf-md-heading,h6.cf-md-heading{font-size:16px}
 .cf-menu-icon svg{width:16px;height:16px}
 .cf-menu-label{flex:1 1 auto;min-width:0;overflow:hidden;text-overflow:ellipsis}
 .cf-ctx{display:flex;flex-direction:column;gap:2px;padding:4px;border:0;border-radius:var(--dsw-radius-lg,16px);background:var(--dsw-specific-menu,rgba(252,253,254,.7));-webkit-backdrop-filter:var(--dsw-menu-backdrop-filter,blur(40px) saturate(150%));backdrop-filter:var(--dsw-menu-backdrop-filter,blur(40px) saturate(150%));box-shadow:var(--dsw-elevation-prominent,0 0 0 .5px rgba(0,0,0,.16),0 3px 8px rgba(0,0,0,.04),0 0 20px rgba(0,0,0,.05));z-index:2147483000;pointer-events:auto;transform-origin:top left;animation:cf-pop 200ms var(--cf-ease) backwards}
-.cf-scrim{position:fixed;inset:0;z-index:2147483001;display:flex;align-items:center;justify-content:center;padding:24px;background:rgba(0,0,0,.28);animation:cf-fade 200ms var(--cf-ease) backwards}
+.cf-scrim{position:fixed;inset:0;z-index:2147483001;display:flex;align-items:center;justify-content:center;padding:24px;background:rgba(0,0,0,.28);pointer-events:auto;animation:cf-fade 200ms var(--cf-ease) backwards}
 @keyframes cf-fade{from{opacity:0}to{opacity:1}}
 .cf-dialog{width:min(460px,100%);max-height:min(82vh,720px);display:flex;flex-direction:column;border:0;border-radius:var(--dsw-radius-panel,28px);background:var(--dsw-alias-bg-base,#fff);box-shadow:var(--dsw-elevation-prominent,0 0 0 .5px rgba(0,0,0,.16),0 3px 8px rgba(0,0,0,.04),0 0 20px rgba(0,0,0,.05));overflow:hidden;animation:cf-sheet 300ms var(--cf-ease) backwards}
 @keyframes cf-sheet{from{opacity:0;transform:translate3d(0,18px,0) scale(.985)}to{opacity:1;transform:none}}
@@ -2828,6 +3144,8 @@ ${MARKDOWN_CSS}
 .cf-error{margin:0;font-size:12px;line-height:1.6;color:var(--dsw-alias-state-error-primary,#c0392b)}
 .cf-delete-title{margin:0;font-size:13px;font-weight:600;color:var(--dsw-alias-label-primary,#111);word-break:break-word}
 .cf-btn:focus-visible,.cf-icon-btn:focus-visible,.cf-menu-item:focus-visible,.cf-import:focus-visible{outline:var(--dsw-focus-ring-width,2px) solid var(--dsw-focus-ring-color,var(--dsw-alias-state-business-primary,#3778bd));outline-offset:2px}
+.cf-session-menu-item{display:flex;align-items:center;width:100%;min-height:32px;padding:6px 8px;border:0;border-radius:var(--dsw-radius-md,12px);background:transparent;color:var(--dsw-alias-label-primary,#111);font:inherit;font-size:14px;line-height:22px;text-align:left;cursor:pointer}
+@media (hover:hover){.cf-session-menu-item:hover{background:var(--dsw-alias-interactive-bg-hover,rgba(38,49,72,.06))}}
 .cf-toast{position:fixed;left:50%;bottom:96px;transform:translate(-50%,0);z-index:2147483002;padding:8px 16px;border-radius:999px;font-size:13px;line-height:20px;color:var(--dsw-alias-label-primary,#111);background:var(--dsw-specific-menu,rgba(252,253,254,.94));-webkit-backdrop-filter:var(--dsw-menu-backdrop-filter,blur(40px) saturate(150%));backdrop-filter:var(--dsw-menu-backdrop-filter,blur(40px) saturate(150%));box-shadow:var(--dsw-elevation-prominent,0 0 0 .5px rgba(0,0,0,.16),0 3px 8px rgba(0,0,0,.04),0 0 20px rgba(0,0,0,.05));pointer-events:none;animation:cf-toast 320ms var(--cf-ease) backwards}
 @keyframes cf-toast{from{opacity:0;transform:translate(-50%,10px)}to{opacity:1;transform:translate(-50%,0)}}
 .cf-act-wrap{position:relative;display:inline-flex;align-items:center}
@@ -2881,6 +3199,18 @@ ${MARKDOWN_CSS}
         id: 'chat-favorites-selection',
         order: 60,
       }, SelectionCollector))
+
+      ctx.slots.inject('sidebar.workspaces.session.menu.item', () => ctx.slots.register({
+        name: 'sidebar.workspaces.session.menu.item',
+        id: 'chat-favorites-session-lock',
+        order: 40,
+      }, SessionLockMenu))
+
+      ctx.slots.inject('shell.overlay', () => ctx.slots.register({
+        name: 'shell.overlay',
+        id: 'chat-favorites-session-gate',
+        order: 61,
+      }, SessionLockGate))
     }
 
     return {
