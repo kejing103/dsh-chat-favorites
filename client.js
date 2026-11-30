@@ -1333,9 +1333,11 @@ window.__ModuleLoader__.load({
         width: 16, height: 16, viewBox: '0 0 24 24', 'aria-hidden': 'true', focusable: 'false',
         fill: 'none', stroke: 'currentColor', strokeWidth: 1.9, strokeLinecap: 'round', strokeLinejoin: 'round',
       },
-      h('rect', { x: 5.5, y: 11, width: 13, height: 9.2, rx: 2.4 }),
-      h('path', { d: 'M8.6 11V8a3.4 3.4 0 0 1 6.8 0' }),
-      h('path', { d: 'M12 14.6v2.2' }))
+      h('rect', { x: 3.4, y: 11.4, width: 10.6, height: 8.8, rx: 2.2 }),
+      /* The shackle swings out past the body and never comes back down: an
+         unmistakably open lock, not a shifted closed one. */
+      h('path', { d: 'M9.4 11.4V8.2a3.7 3.7 0 0 1 7.4 0' }),
+      h('path', { d: 'M8.7 14.9v2.3' }))
     }
 
     function ImportGlyph() {
@@ -2818,7 +2820,11 @@ window.__ModuleLoader__.load({
       if (!cryptoAvailable()) return { ok: false, error: fmt('error.crypto') }
       try {
         const plain = await unlockText(lock, password)
-        return plain === SESSION_LOCK_VERIFIER ? { ok: true } : { ok: false, error: fmt('error.password') }
+        if (plain !== SESSION_LOCK_VERIFIER) return { ok: false, error: fmt('error.password') }
+        /* A correct password is the unlock: the row shows its open lock now. */
+        unlockedSessions.add(sessionId)
+        notifySessionLocks()
+        return { ok: true }
       } catch (error) {
         return { ok: false, error: fmt('error.password') }
       }
@@ -2830,6 +2836,14 @@ window.__ModuleLoader__.load({
       if (!writeSessionLocks(next)) return false
       sessionLocks = next
       unlockedSessions.delete(sessionId)
+      notifySessionLocks()
+      return true
+    }
+
+    /** Put every unlocked Session back behind its password. */
+    function relockSessions() {
+      if (unlockedSessions.size === 0) return false
+      unlockedSessions.clear()
       notifySessionLocks()
       return true
     }
@@ -2887,7 +2901,9 @@ window.__ModuleLoader__.load({
           sessionGate.open({ sessionId, mode: locked ? 'unlock-remove' : 'lock', replay: null })
         },
       },
-      h('span', { className: 'cf-session-menu-icon' }, h(locked ? LockClosedGlyph : LockOpenGlyph)),
+      /* The glyph shows what the row does: a closed lock means "add a password",
+         an open one means "drop the password". */
+      h('span', { className: 'cf-session-menu-icon' }, h(locked ? LockOpenGlyph : LockClosedGlyph)),
       h('span', null, locked ? fmt('session.unlock') : fmt('session.lock')))
     }
 
@@ -2949,6 +2965,35 @@ window.__ModuleLoader__.load({
         }
       }, [])
 
+      /* Lock again once the window stops being in front of the user: minimized
+         or hidden, dragged much narrower, or closing. */
+      useEffect(() => {
+        let widest = typeof window.innerWidth === 'number' ? window.innerWidth : 0
+        const onVisibility = () => {
+          if (document.visibilityState === 'hidden') relockSessions()
+        }
+        const onResize = () => {
+          const width = window.innerWidth
+          if (typeof width !== 'number') return
+          if (width > widest) {
+            widest = width
+            return
+          }
+          if (widest > 0 && width < widest * 0.6) relockSessions()
+        }
+        const onLeaving = () => relockSessions()
+        document.addEventListener('visibilitychange', onVisibility)
+        window.addEventListener('resize', onResize)
+        window.addEventListener('pagehide', onLeaving)
+        window.addEventListener('beforeunload', onLeaving)
+        return () => {
+          document.removeEventListener('visibilitychange', onVisibility)
+          window.removeEventListener('resize', onResize)
+          window.removeEventListener('pagehide', onLeaving)
+          window.removeEventListener('beforeunload', onLeaving)
+        }
+      }, [])
+
       const gate = sessionGate.value
       if (gate === null) return null
 
@@ -2993,8 +3038,6 @@ window.__ModuleLoader__.load({
           return
         }
         if (mode === 'unlock') {
-          unlockedSessions.add(gate.sessionId)
-          notifySessionLocks()
           const replay = gate.replay
           sessionGate.close()
           if (replay !== null && replay !== undefined && typeof replay.click === 'function') replay.click()
