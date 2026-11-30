@@ -129,8 +129,10 @@ window.__ModuleLoader__.load({
       'trash.restored': '已恢复会话。',
       'trash.purged': '已从回收站移除。',
       'trash.moved': '已移入回收站。',
-      'error.trashArchive': '删除失败：{msg}',
-      'error.trashRestore': '恢复失败：{msg}',
+      'error.trashArchive': '归档失败，会话没有移入回收站。',
+      'error.trashUnavailable': '拿不到宿主的归档能力，会话没有移走。',
+      'error.trashRefused': '宿主拒绝了归档（会话可能正在运行），会话没有移走。',
+      'error.trashRestore': '恢复失败。',
       'error.trashPurge': '彻底删除失败：{msg}',
       'dialog.sessionLock': '给会话设置密码',
       'dialog.sessionLockTip': '设置后，打开这个会话需要先输入密码；密码只保存在本机。',
@@ -240,8 +242,10 @@ window.__ModuleLoader__.load({
       'trash.restored': 'Session restored.',
       'trash.purged': 'Removed from the recycle bin.',
       'trash.moved': 'Moved to the recycle bin.',
-      'error.trashArchive': 'Delete failed: {msg}',
-      'error.trashRestore': 'Restore failed: {msg}',
+      'error.trashArchive': 'Archiving failed; the session was not moved.',
+      'error.trashUnavailable': 'The archive service is unreachable; the session was not moved.',
+      'error.trashRefused': 'The host refused to archive it (the session may be running).',
+      'error.trashRestore': 'Restore failed.',
       'error.trashPurge': 'Permanent delete failed: {msg}',
       'dialog.sessionLock': 'Set a session password',
       'dialog.sessionLockTip': 'Opening this session will ask for this password. It stays on this machine.',
@@ -3170,9 +3174,8 @@ window.__ModuleLoader__.load({
     /* ----------------------------------------------------------- session trash */
 
     const TRASH_KEY = 'dsh.chat.trash.v1'
-    /* The Host half owns the stash: it moves the Session folder out of the
-       Host's scan path, so neither the sidebar nor the archive list keeps it. */
-    const SESSION_API = '/plugins/dsh-chat-favorites/session'
+    /* Set in apply(): the Workspace controller archives and unarchives a row. */
+    let workspaceApi = null
 
     function readTrashItems() {
       let raw = null
@@ -3232,37 +3235,25 @@ window.__ModuleLoader__.load({
       }
     }
 
-    async function postSessionAction(action, sessionId) {
-      if (typeof fetch !== 'function') return { ok: false, msg: 'fetch' }
-      let response = null
+    async function archiveOnHost(sessionId) {
+      /* Without the Workspace controller the row cannot leave the sidebar, and
+         a recycle-bin entry that hides nothing would be a lie. */
+      if (workspaceApi === null || typeof workspaceApi.archiveSession !== 'function') {
+        return { ok: false, error: fmt('error.trashUnavailable') }
+      }
       try {
-        response = await fetch(SESSION_API, {
-          method: 'POST',
-          credentials: 'same-origin',
-          headers: { 'content-type': 'application/json' },
-          body: JSON.stringify({ action, sessionId }),
-        })
+        await workspaceApi.archiveSession(sessionId, { stopActivity: true })
+        return { ok: true }
       } catch (error) {
-        return { ok: false, msg: 'network' }
+        return { ok: false, error: fmt('error.trashRefused') }
       }
-      let data = {}
-      try {
-        data = await response.json()
-      } catch (error) {
-        data = {}
-      }
-      if (!response.ok || data.ok !== true) {
-        const msg = typeof data.msg === 'string' && data.msg !== '' ? data.msg : `HTTP ${response.status}`
-        return { ok: false, msg }
-      }
-      return { ok: true }
     }
 
     async function trashSession(sessionId, title) {
-      if (sessionId === '') return { ok: false, error: fmt('error.trashArchive', { msg: '-' }) }
+      if (sessionId === '') return { ok: false, error: fmt('error.trashArchive') }
       if (trashItems.some(entry => entry.sessionId === sessionId)) return { ok: true }
-      const moved = await postSessionAction('trash', sessionId)
-      if (!moved.ok) return { ok: false, error: fmt('error.trashArchive', { msg: moved.msg }) }
+      const archived = await archiveOnHost(sessionId)
+      if (!archived.ok) return archived
       const placed = trashItems.map(entry => entry.order)
       const order = placed.length === 0 ? 0 : Math.min(...placed) - 1
       const next = [{ sessionId, title, deletedAt: Date.now(), order }].concat(trashItems)
@@ -3274,36 +3265,64 @@ window.__ModuleLoader__.load({
 
     async function restoreTrashItem(sessionId) {
       const item = trashItems.find(entry => entry.sessionId === sessionId)
-      if (item === undefined) return { ok: false, error: fmt('error.trashRestore', { msg: '-' }) }
-      const moved = await postSessionAction('restore', sessionId)
-      if (!moved.ok) return { ok: false, error: fmt('error.trashRestore', { msg: moved.msg }) }
+      if (item === undefined) return { ok: false, error: fmt('error.trashRestore') }
+      if (workspaceApi !== null && typeof workspaceApi.unarchiveSession === 'function') {
+        try {
+          await workspaceApi.unarchiveSession(sessionId)
+        } catch (error) {
+          return { ok: false, error: fmt('error.trashRestore') }
+        }
+      }
       const next = trashItems.filter(entry => entry.sessionId !== sessionId)
       if (!writeTrashItems(next)) return { ok: false, error: fmt('error.storage') }
       trashItems = next
       notifyTrash()
-      /* The row only reappears when the Host rescans; reload once it moved. */
-      const location = typeof window !== 'undefined' ? window.location : undefined
-      if (location !== undefined && location !== null && typeof location.reload === 'function') {
-        window.setTimeout(() => location.reload(), 350)
-      }
       return { ok: true }
     }
 
     function purgeTrashItem(sessionId) {
-      return postSessionAction('purge', sessionId).then((dropped) => {
-        if (!dropped.ok) return { ok: false, error: fmt('error.trashPurge', { msg: dropped.msg }) }
+      return purgeSessionFiles(sessionId).then((result) => {
+        if (!result.ok) return result
         const next = trashItems.filter(entry => entry.sessionId !== sessionId)
-        if (next.length !== trashItems.length) {
-          if (!writeTrashItems(next)) return { ok: false, error: fmt('error.storage') }
-          trashItems = next
-          notifyTrash()
-        }
+        if (next.length === trashItems.length) return { ok: true }
+        if (!writeTrashItems(next)) return { ok: false, error: fmt('error.storage') }
+        trashItems = next
+        notifyTrash()
         return { ok: true }
       })
     }
 
     function trashOrdered() {
       return trashItems.slice().sort((left, right) => left.order - right.order)
+    }
+
+    /* The Host half owns the real teardown; the page only asks it to run. */
+    const PURGE_PATH = '/plugins/dsh-chat-favorites/purge'
+
+    async function purgeSessionFiles(sessionId) {
+      if (typeof fetch !== 'function') return { ok: false, error: fmt('error.trashPurge', { msg: 'fetch' }) }
+      let response = null
+      try {
+        response = await fetch(PURGE_PATH, {
+          method: 'POST',
+          credentials: 'same-origin',
+          headers: { 'content-type': 'application/json' },
+          body: JSON.stringify({ sessionId }),
+        })
+      } catch (error) {
+        return { ok: false, error: fmt('error.trashPurge', { msg: 'network' }) }
+      }
+      let data = {}
+      try {
+        data = await response.json()
+      } catch (error) {
+        data = {}
+      }
+      if (!response.ok || data.ok !== true) {
+        const detail = typeof data.msg === 'string' && data.msg !== '' ? data.msg : `HTTP ${response.status}`
+        return { ok: false, error: fmt('error.trashPurge', { msg: detail }) }
+      }
+      return { ok: true }
     }
 
     /** Frame-wide one-line notice, used by the row menu that owns no panel. */
@@ -3738,6 +3757,30 @@ ${MARKDOWN_CSS}
 
       ctx.effect(() => ctx.locale.register(NS, { zh, en }), 'dsh-chat-favorites: dictionaries')
       tr = ctx.locale.bind(NS)
+
+      /* The recycle bin archives through the Workspace controller when the
+         page exposes it; without it the bin still records what was removed. */
+      try {
+        const viaGet = typeof ctx.get === 'function' ? ctx.get('workspaces') : undefined
+        const viaCtx = typeof ctx.workspaces === 'object' && ctx.workspaces !== null ? ctx.workspaces : undefined
+        workspaceApi = viaGet !== undefined && viaGet !== null ? viaGet : (viaCtx === undefined ? null : viaCtx)
+      } catch (error) {
+        workspaceApi = null
+      }
+      /* The plugin does not hard-depend on the controller: when the service
+         becomes reachable it is picked up here. */
+      if (workspaceApi === null && typeof ctx.inject === 'function') {
+        try {
+          ctx.inject(['workspaces'], (inner) => {
+            const api = inner && typeof inner.get === 'function' ? inner.get('workspaces') : undefined
+            const direct = inner && inner.workspaces !== undefined ? inner.workspaces : undefined
+            const next = api !== undefined && api !== null ? api : direct
+            if (next !== undefined && next !== null) workspaceApi = next
+          })
+        } catch (error) {
+          workspaceApi = null
+        }
+      }
 
       ctx.slots.inject('main', () => ctx.slots.register({ name: 'main', key: PANEL_KEY }, FavoritesPanel))
 
