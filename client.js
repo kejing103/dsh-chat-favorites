@@ -1358,9 +1358,8 @@ window.__ModuleLoader__.load({
         fill: 'none', stroke: 'currentColor', strokeWidth: active ? 1.9 : 1.6,
         strokeLinecap: 'round', strokeLinejoin: 'round',
       },
-      h('rect', { x: 3.1, y: 4.4, width: 17.8, height: 15.4, rx: 3.2 }),
       h('path', {
-        d: 'M12 7.9 13.5 11 16.9 11.4 14.4 13.8 15 17.1 12 15.5 9 17.1 9.6 13.8 7.1 11.4 10.5 11Z',
+        d: 'M12 3.4 14.29 8.84 20.18 9.34 15.71 13.21 17.05 18.96 12 15.9 6.95 18.96 8.29 13.21 3.82 9.34 9.71 8.84Z',
         fill: active ? 'currentColor' : 'none',
       }))
     }
@@ -2840,11 +2839,48 @@ window.__ModuleLoader__.load({
       return true
     }
 
-    /** Put every unlocked Session back behind its password. */
+    /** The Session row the sidebar marks as selected, if any. */
+    function selectedSessionId() {
+      const row = document.querySelector('[data-row-key^="session:"][aria-selected="true"]')
+      if (row === null) return null
+      const key = row.getAttribute('data-row-key') || ''
+      const sessionId = key.slice('session:'.length)
+      return sessionId === '' ? null : sessionId
+    }
+
+    /* No navigation API is exposed to a panel, so the New Session control is
+       clicked directly. Selectors go from structural to localized. */
+    const NEW_SESSION_SELECTORS = [
+      'button[class*="newSession"]',
+      '[data-windows-titlebar] button[class*="brand"]',
+      'button[class*="brand"][aria-keyshortcuts]',
+      'button[aria-label*="新建"]',
+      'button[aria-label*="New session"]',
+      'button[aria-label*="New chat"]',
+    ]
+
+    function openNewSessionView() {
+      for (const selector of NEW_SESSION_SELECTORS) {
+        const button = document.querySelector(selector)
+        if (button !== null && typeof button.click === 'function') {
+          button.click()
+          return true
+        }
+      }
+      return false
+    }
+
+    /** Put every unlocked Session back behind its password; if the user is
+        sitting in one of them, leave it for a fresh Session instead. */
     function relockSessions() {
       if (unlockedSessions.size === 0) return false
+      const openId = selectedSessionId()
+      const escapeLockedView = openId !== null
+        && sessionLocks[openId] !== undefined
+        && unlockedSessions.has(openId)
       unlockedSessions.clear()
       notifySessionLocks()
+      if (escapeLockedView) openNewSessionView()
       return true
     }
 
@@ -2965,30 +3001,18 @@ window.__ModuleLoader__.load({
         }
       }, [])
 
-      /* Lock again once the window stops being in front of the user: minimized
-         or hidden, dragged much narrower, or closing. */
+      /* Lock again once the window stops being in front of the user: minimized,
+         hidden, or going away. */
       useEffect(() => {
-        let widest = typeof window.innerWidth === 'number' ? window.innerWidth : 0
         const onVisibility = () => {
           if (document.visibilityState === 'hidden') relockSessions()
         }
-        const onResize = () => {
-          const width = window.innerWidth
-          if (typeof width !== 'number') return
-          if (width > widest) {
-            widest = width
-            return
-          }
-          if (widest > 0 && width < widest * 0.6) relockSessions()
-        }
         const onLeaving = () => relockSessions()
         document.addEventListener('visibilitychange', onVisibility)
-        window.addEventListener('resize', onResize)
         window.addEventListener('pagehide', onLeaving)
         window.addEventListener('beforeunload', onLeaving)
         return () => {
           document.removeEventListener('visibilitychange', onVisibility)
-          window.removeEventListener('resize', onResize)
           window.removeEventListener('pagehide', onLeaving)
           window.removeEventListener('beforeunload', onLeaving)
         }
