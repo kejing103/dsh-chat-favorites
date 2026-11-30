@@ -22,7 +22,7 @@ window.__ModuleLoader__.load({
 
     const NS = 'dsh-chat-favorites'
     const PANEL_KEY = 'chat-favorites'
-    const TRASH_PANEL_KEY = 'chat-trash'
+    const ARCHIVE_PANEL_KEY = 'chat-archive'
     const STORAGE_KEY = 'dsh.chat.favorites.v1'
     const MAX_TEXT = 40000
     const CARD_PREVIEW = 160
@@ -107,33 +107,28 @@ window.__ModuleLoader__.load({
       'session.unlock': '取消会话加密',
       'session.badgeLocked': '已上锁，打开需要密码',
       'session.badgeUnlocked': '已上锁，本次已解锁',
-      'menu.sessionDelete': '删除会话',
-      'trash.title': '会话回收站',
-      'trash.subtitle': '{n} 个已删除会话',
-      'trash.empty.title': '回收站是空的',
-      'trash.empty.tip': '在左侧会话上右键选「删除会话」，会话会先放到这里。',
-      'trash.chip': '已删除',
-      'trash.meta': '会话 {id}',
-      'trash.untitled': '未命名会话',
-      'trash.deletedAt': '删除于 {time}',
-      'trash.menu.restore': '恢复会话',
-      'trash.menu.purge': '彻底删除会话',
-      'trash.detail.title': '会话信息',
-      'trash.detail.restore': '恢复会话',
-      'trash.detail.purge': '彻底删除',
-      'trash.purge.title': '彻底删除会话',
-      'trash.purge.tip': '输入下面的文字确认；确认后这条记录会从回收站移除。',
-      'trash.purge.label': '确认文字',
-      'trash.purge.expect': '彻底删除{title}',
-      'trash.purge.mismatch': '确认文字不匹配。',
-      'trash.restored': '已恢复会话。',
-      'trash.purged': '已从回收站移除。',
-      'trash.moved': '已移入回收站。',
-      'error.trashArchive': '归档失败，会话没有移入回收站。',
-      'error.trashUnavailable': '拿不到宿主的归档能力，会话没有移走。',
-      'error.trashRefused': '宿主拒绝了归档（会话可能正在运行），会话没有移走。',
-      'error.trashRestore': '恢复失败。',
-      'error.trashPurge': '彻底删除失败：{msg}',
+      'archive.title': '归档管理器',
+      'archive.subtitle': '{n} 个已归档会话',
+      'archive.empty.title': '没有已归档的会话',
+      'archive.empty.tip': '在左侧会话上右键「归档」，归档后的会话会出现在这里。',
+      'archive.chip': '已归档',
+      'archive.meta': '会话 {id}',
+      'archive.untitled': '未命名会话',
+      'archive.menu.restore': '取消归档',
+      'archive.menu.purge': '彻底删除',
+      'archive.detail.title': '归档会话',
+      'archive.detail.restore': '取消归档',
+      'archive.detail.purge': '彻底删除',
+      'archive.purge.title': '彻底删除会话',
+      'archive.purge.tip': '输入下面的文字确认；确认后会删除磁盘上的会话文件，不可恢复。',
+      'archive.purge.label': '确认文字',
+      'archive.purge.expect': '彻底删除{title}',
+      'archive.purge.mismatch': '确认文字不匹配。',
+      'archive.restored': '已取消归档。',
+      'archive.purged': '已彻底删除。',
+      'error.archiveUnavailable': '拿不到宿主的归档能力，请重启 DeepSeek Harness 后再试。',
+      'error.archiveRestore': '取消归档失败。',
+      'error.archivePurge': '彻底删除失败：{msg}',
       'dialog.sessionLock': '给会话设置密码',
       'dialog.sessionLockTip': '设置后，打开这个会话需要先输入密码；密码只保存在本机。',
       'dialog.sessionUnlock': '输入会话密码',
@@ -220,33 +215,28 @@ window.__ModuleLoader__.load({
       'session.unlock': 'Unlock session',
       'session.badgeLocked': 'Locked — a password is required',
       'session.badgeUnlocked': 'Locked — unlocked for this page',
-      'menu.sessionDelete': 'Delete session',
-      'trash.title': 'Session recycle bin',
-      'trash.subtitle': '{n} deleted',
-      'trash.empty.title': 'The recycle bin is empty',
-      'trash.empty.tip': 'Right-click a session in the sidebar and choose Delete session to move it here.',
-      'trash.chip': 'Deleted',
-      'trash.meta': 'Session {id}',
-      'trash.untitled': 'Untitled session',
-      'trash.deletedAt': 'Deleted {time}',
-      'trash.menu.restore': 'Restore session',
-      'trash.menu.purge': 'Delete permanently',
-      'trash.detail.title': 'Session details',
-      'trash.detail.restore': 'Restore session',
-      'trash.detail.purge': 'Delete permanently',
-      'trash.purge.title': 'Delete permanently',
-      'trash.purge.tip': 'Type the text below to confirm; the entry then leaves the recycle bin.',
-      'trash.purge.label': 'Confirmation text',
-      'trash.purge.expect': 'Delete {title} permanently',
-      'trash.purge.mismatch': 'That text does not match.',
-      'trash.restored': 'Session restored.',
-      'trash.purged': 'Removed from the recycle bin.',
-      'trash.moved': 'Moved to the recycle bin.',
-      'error.trashArchive': 'Archiving failed; the session was not moved.',
-      'error.trashUnavailable': 'The archive service is unreachable; the session was not moved.',
-      'error.trashRefused': 'The host refused to archive it (the session may be running).',
-      'error.trashRestore': 'Restore failed.',
-      'error.trashPurge': 'Permanent delete failed: {msg}',
+      'archive.title': 'Archive manager',
+      'archive.subtitle': '{n} archived',
+      'archive.empty.title': 'No archived sessions',
+      'archive.empty.tip': 'Right-click a session in the sidebar and choose Archive to park it here.',
+      'archive.chip': 'Archived',
+      'archive.meta': 'Session {id}',
+      'archive.untitled': 'Untitled session',
+      'archive.menu.restore': 'Unarchive',
+      'archive.menu.purge': 'Delete permanently',
+      'archive.detail.title': 'Archived session',
+      'archive.detail.restore': 'Unarchive',
+      'archive.detail.purge': 'Delete permanently',
+      'archive.purge.title': 'Delete permanently',
+      'archive.purge.tip': 'Type the text below to confirm; the session files are removed from disk and cannot be restored.',
+      'archive.purge.label': 'Confirmation text',
+      'archive.purge.expect': 'Delete {title} permanently',
+      'archive.purge.mismatch': 'That text does not match.',
+      'archive.restored': 'Session unarchived.',
+      'archive.purged': 'Deleted permanently.',
+      'error.archiveUnavailable': 'The archive service is unreachable; restart DeepSeek Harness and retry.',
+      'error.archiveRestore': 'Unarchive failed.',
+      'error.archivePurge': 'Permanent delete failed: {msg}',
       'dialog.sessionLock': 'Set a session password',
       'dialog.sessionLockTip': 'Opening this session will ask for this password. It stays on this machine.',
       'dialog.sessionUnlock': 'Session password',
@@ -3171,146 +3161,31 @@ window.__ModuleLoader__.load({
       h(ErrorLine, { text: error }))
     }
 
-    /* ----------------------------------------------------------- session trash */
+    /* -------------------------------------------------------- archive manager */
 
-    const TRASH_KEY = 'dsh.chat.trash.v1'
-    /* Set in apply(): the Workspace controller archives and unarchives a row. */
+    const ARCHIVE_PURGE_PATH = '/plugins/dsh-chat-favorites/purge'
+    /* Set in apply(): the Workspace controller unarchives a row. */
     let workspaceApi = null
 
-    function readTrashItems() {
-      let raw = null
-      try {
-        raw = window.localStorage.getItem(TRASH_KEY)
-      } catch (error) {
-        return []
-      }
-      if (raw === null) return []
-      let parsed = null
-      try {
-        parsed = JSON.parse(raw)
-      } catch (error) {
-        return []
-      }
-      if (!isRecord(parsed) || !Array.isArray(parsed.items)) return []
-      const items = []
-      parsed.items.forEach((entry) => {
-        if (!isRecord(entry)) return
-        if (typeof entry.sessionId !== 'string' || entry.sessionId === '') return
-        items.push({
-          sessionId: entry.sessionId,
-          title: typeof entry.title === 'string' ? entry.title : '',
-          deletedAt: typeof entry.deletedAt === 'number' ? entry.deletedAt : Date.now(),
-          order: typeof entry.order === 'number' ? entry.order : 0,
-        })
-      })
-      return items
-    }
-
-    let trashItems = readTrashItems()
-    const trashListeners = new Set()
-
-    function notifyTrash() {
-      trashListeners.forEach((listener) => {
-        try {
-          listener()
-        } catch (error) {
-          /* one broken subscriber must not freeze the others */
-        }
-      })
-    }
-
-    function subscribeTrash(listener) {
-      trashListeners.add(listener)
-      return () => {
-        trashListeners.delete(listener)
-      }
-    }
-
-    function writeTrashItems(next) {
-      try {
-        window.localStorage.setItem(TRASH_KEY, JSON.stringify({ v: 1, items: next }))
-        return true
-      } catch (error) {
-        return false
-      }
-    }
-
-    async function archiveOnHost(sessionId) {
-      /* Without the Workspace controller the row cannot leave the sidebar, and
-         a recycle-bin entry that hides nothing would be a lie. */
-      if (workspaceApi === null || typeof workspaceApi.archiveSession !== 'function') {
-        return { ok: false, error: fmt('error.trashUnavailable') }
-      }
-      try {
-        await workspaceApi.archiveSession(sessionId, { stopActivity: true })
-        return { ok: true }
-      } catch (error) {
-        return { ok: false, error: fmt('error.trashRefused') }
-      }
-    }
-
-    async function trashSession(sessionId, title) {
-      if (sessionId === '') return { ok: false, error: fmt('error.trashArchive') }
-      if (trashItems.some(entry => entry.sessionId === sessionId)) return { ok: true }
-      const archived = await archiveOnHost(sessionId)
-      if (!archived.ok) return archived
-      const placed = trashItems.map(entry => entry.order)
-      const order = placed.length === 0 ? 0 : Math.min(...placed) - 1
-      const next = [{ sessionId, title, deletedAt: Date.now(), order }].concat(trashItems)
-      if (!writeTrashItems(next)) return { ok: false, error: fmt('error.storage') }
-      trashItems = next
-      notifyTrash()
-      return { ok: true }
-    }
-
-    async function restoreTrashItem(sessionId) {
-      const item = trashItems.find(entry => entry.sessionId === sessionId)
-      if (item === undefined) return { ok: false, error: fmt('error.trashRestore') }
-      if (workspaceApi !== null && typeof workspaceApi.unarchiveSession === 'function') {
-        try {
-          await workspaceApi.unarchiveSession(sessionId)
-        } catch (error) {
-          return { ok: false, error: fmt('error.trashRestore') }
-        }
-      }
-      const next = trashItems.filter(entry => entry.sessionId !== sessionId)
-      if (!writeTrashItems(next)) return { ok: false, error: fmt('error.storage') }
-      trashItems = next
-      notifyTrash()
-      return { ok: true }
-    }
-
-    function purgeTrashItem(sessionId) {
-      return purgeSessionFiles(sessionId).then((result) => {
-        if (!result.ok) return result
-        const next = trashItems.filter(entry => entry.sessionId !== sessionId)
-        if (next.length === trashItems.length) return { ok: true }
-        if (!writeTrashItems(next)) return { ok: false, error: fmt('error.storage') }
-        trashItems = next
-        notifyTrash()
-        return { ok: true }
-      })
-    }
-
-    function trashOrdered() {
-      return trashItems.slice().sort((left, right) => left.order - right.order)
+    function clockText(stamp) {
+      const date = new Date(stamp)
+      const pad = (value) => String(value).padStart(2, '0')
+      return `${date.getFullYear()}-${pad(date.getMonth() + 1)}-${pad(date.getDate())} ${pad(date.getHours())}:${pad(date.getMinutes())}`
     }
 
     /* The Host half owns the real teardown; the page only asks it to run. */
-    const PURGE_PATH = '/plugins/dsh-chat-favorites/purge'
-
-    async function purgeSessionFiles(sessionId) {
-      if (typeof fetch !== 'function') return { ok: false, error: fmt('error.trashPurge', { msg: 'fetch' }) }
+    async function purgeArchivedSession(sessionId) {
+      if (typeof fetch !== 'function') return { ok: false, msg: 'fetch' }
       let response = null
       try {
-        response = await fetch(PURGE_PATH, {
+        response = await fetch(ARCHIVE_PURGE_PATH, {
           method: 'POST',
           credentials: 'same-origin',
           headers: { 'content-type': 'application/json' },
           body: JSON.stringify({ sessionId }),
         })
       } catch (error) {
-        return { ok: false, error: fmt('error.trashPurge', { msg: 'network' }) }
+        return { ok: false, msg: 'network' }
       }
       let data = {}
       try {
@@ -3319,76 +3194,23 @@ window.__ModuleLoader__.load({
         data = {}
       }
       if (!response.ok || data.ok !== true) {
-        const detail = typeof data.msg === 'string' && data.msg !== '' ? data.msg : `HTTP ${response.status}`
-        return { ok: false, error: fmt('error.trashPurge', { msg: detail }) }
+        const msg = typeof data.msg === 'string' && data.msg !== '' ? data.msg : `HTTP ${response.status}`
+        return { ok: false, msg }
       }
       return { ok: true }
     }
 
-    /** Frame-wide one-line notice, used by the row menu that owns no panel. */
-    const appNotice = {
-      text: '',
-      listeners: new Set(),
-      show(text) {
-        if (text === '') return
-        appNotice.text = text
-        appNotice.listeners.forEach((listener) => listener())
+    function ArchiveGlyph() {
+      return h('svg', {
+        width: 16, height: 16, viewBox: '0 0 24 24', 'aria-hidden': 'true', focusable: 'false',
+        fill: 'none', stroke: 'currentColor', strokeWidth: 1.7, strokeLinecap: 'round', strokeLinejoin: 'round',
       },
-      clear() {
-        appNotice.text = ''
-        appNotice.listeners.forEach((listener) => listener())
-      },
-      subscribe(listener) {
-        appNotice.listeners.add(listener)
-        return () => {
-          appNotice.listeners.delete(listener)
-        }
-      },
+      h('rect', { x: 3.6, y: 4.2, width: 16.8, height: 4.4, rx: 1.6 }),
+      h('path', { d: 'M5.2 8.6v9.4a1.8 1.8 0 0 0 1.8 1.8h10a1.8 1.8 0 0 0 1.8-1.8V8.6' }),
+      h('path', { d: 'M9.8 12.4h4.4' }))
     }
 
-    function showNotice(text) {
-      appNotice.show(text)
-    }
-
-    function NoticeStack() {
-      const [, bump] = useState(0)
-      useEffect(() => appNotice.subscribe(() => bump((value) => value + 1)), [])
-      const text = appNotice.text
-      useEffect(() => {
-        if (text === '') return undefined
-        const timer = window.setTimeout(() => appNotice.clear(), 2800)
-        return () => window.clearTimeout(timer)
-      }, [text])
-      if (text === '') return null
-      return h('div', { className: 'cf-toast', role: 'status' }, text)
-    }
-
-    /** Row action: archive the Session and record it in the recycle bin. */
-    function SessionDeleteMenu(props) {
-      const useMenuOpenState = props.useMenuOpenState
-      const menuState = typeof useMenuOpenState === 'function' ? useMenuOpenState() : null
-      const setMenuOpen = menuState === null || typeof menuState[1] !== 'function' ? () => {} : menuState[1]
-      return h('button', {
-        type: 'button',
-        role: 'menuitem',
-        className: 'cf-session-menu-item',
-        onClick: (event) => {
-          event.preventDefault()
-          event.stopPropagation()
-          setMenuOpen(false)
-          const title = typeof props.displayTitle === 'string' && props.displayTitle !== ''
-            ? props.displayTitle
-            : fmt('trash.untitled')
-          void trashSession(props.sessionId, title).then((result) => {
-            showNotice(result.ok ? fmt('trash.moved') : result.error)
-          })
-        },
-      },
-      h('span', { className: 'cf-session-menu-icon' }, h(TrashGlyph)),
-      h('span', null, fmt('menu.sessionDelete')))
-    }
-
-    function TrashIcon(props) {
+    function ArchiveIcon(props) {
       const size = props && typeof props.size === 'number' && props.size > 0 ? props.size : 16
       const active = !!(props && props.active)
       return h('svg', {
@@ -3396,26 +3218,20 @@ window.__ModuleLoader__.load({
         fill: 'none', stroke: 'currentColor', strokeWidth: active ? 1.9 : 1.7,
         strokeLinecap: 'round', strokeLinejoin: 'round',
       },
-      h('path', { d: 'M4.5 7h15' }),
-      h('path', { d: 'M9.5 7V5.2h5V7' }),
-      h('path', { d: 'M6.5 7l.9 12.2h9.2L17.5 7' }))
+      h('rect', { x: 3.6, y: 4.2, width: 16.8, height: 4.4, rx: 1.6 }),
+      h('path', { d: 'M5.2 8.6v9.4a1.8 1.8 0 0 0 1.8 1.8h10a1.8 1.8 0 0 0 1.8-1.8V8.6' }),
+      h('path', { d: 'M9.8 12.4h4.4' }))
     }
 
-    function clockText(stamp) {
-      const date = new Date(stamp)
-      const pad = (value) => String(value).padStart(2, '0')
-      return `${date.getFullYear()}-${pad(date.getMonth() + 1)}-${pad(date.getDate())} ${pad(date.getHours())}:${pad(date.getMinutes())}`
-    }
-
-    function TrashPanel() {
-      const [items, setItems] = useState(trashItems)
+    /** Reads the Host archive set and offers unarchive / permanent delete. */
+    function ArchivePanel(props) {
+      const archivedIds = props.useWorkspaces((state) => state.archivedSessionIds)
+      const byId = props.useSessions((state) => state.byId)
       const [menu, setMenu] = useState(null)
       const [purge, setPurge] = useState(null)
       const [confirmText, setConfirmText] = useState('')
       const [detail, setDetail] = useState(null)
       const [notice, setNotice] = useState('')
-
-      useEffect(() => subscribeTrash(() => setItems(trashItems.slice())), [])
 
       useEffect(() => {
         if (menu === null && detail === null && purge === null) return undefined
@@ -3445,14 +3261,32 @@ window.__ModuleLoader__.load({
         return () => window.clearTimeout(timer)
       }, [notice])
 
-      const ordered = items.slice().sort((left, right) => left.order - right.order)
-      const expectText = purge === null ? '' : fmt('trash.purge.expect', { title: purge.title })
+      const ids = Array.isArray(archivedIds) ? archivedIds : []
+      const rows = ids.map((id) => {
+        const sessionId = String(id)
+        const summary = byId === undefined || byId === null ? undefined : byId[sessionId]
+        const title = summary !== undefined && summary !== null && typeof summary.displayTitle === 'string'
+          ? summary.displayTitle
+          : ''
+        return { sessionId, title }
+      })
+      const expectText = purge === null
+        ? ''
+        : fmt('archive.purge.expect', { title: purge.title === '' ? fmt('archive.untitled') : purge.title })
 
-      const runRestore = async (item) => {
+      const restore = async (item) => {
         setMenu(null)
         setDetail(null)
-        const result = await restoreTrashItem(item.sessionId)
-        setNotice(result.ok ? fmt('trash.restored') : result.error)
+        if (workspaceApi === null || typeof workspaceApi.unarchiveSession !== 'function') {
+          setNotice(fmt('error.archiveUnavailable'))
+          return
+        }
+        try {
+          await workspaceApi.unarchiveSession(item.sessionId)
+          setNotice(fmt('archive.restored'))
+        } catch (error) {
+          setNotice(fmt('error.archiveRestore'))
+        }
       }
 
       const startPurge = (item) => {
@@ -3465,27 +3299,27 @@ window.__ModuleLoader__.load({
       const confirmPurge = async () => {
         if (purge === null) return
         if (confirmText.trim() !== expectText) {
-          setNotice(fmt('trash.purge.mismatch'))
+          setNotice(fmt('archive.purge.mismatch'))
           return
         }
         const target = purge
         setPurge(null)
         setConfirmText('')
-        const result = await purgeTrashItem(target.sessionId)
-        setNotice(result.ok ? fmt('trash.purged') : result.error)
+        const result = await purgeArchivedSession(target.sessionId)
+        setNotice(result.ok ? fmt('archive.purged') : fmt('error.archivePurge', { msg: result.msg }))
       }
 
-      return h('div', { className: 'cf-board cf-board-trash' },
+      return h('div', { className: 'cf-board' },
         h('div', { className: 'cf-head' },
           h('div', { className: 'cf-head-row' },
-            h('h1', { className: 'cf-title' }, fmt('trash.title')),
-            h('span', { className: 'cf-count' }, fmt('trash.subtitle', { n: ordered.length })))),
-        ordered.length === 0
+            h('h1', { className: 'cf-title' }, fmt('archive.title')),
+            h('span', { className: 'cf-count' }, fmt('archive.subtitle', { n: rows.length })))),
+        rows.length === 0
           ? h('div', { className: 'cf-empty' },
-            h('p', { className: 'cf-empty-title' }, fmt('trash.empty.title')),
-            h('p', { className: 'cf-empty-tip' }, fmt('trash.empty.tip')))
+            h('p', { className: 'cf-empty-title' }, fmt('archive.empty.title')),
+            h('p', { className: 'cf-empty-tip' }, fmt('archive.empty.tip')))
           : h('div', { className: 'cf-scroll' },
-            h('div', { className: 'cf-grid' }, ordered.map(item => h('article', {
+            h('div', { className: 'cf-grid' }, rows.map(item => h('article', {
               key: item.sessionId,
               className: 'cf-card cf-card-trash',
               tabIndex: 0,
@@ -3507,10 +3341,10 @@ window.__ModuleLoader__.load({
               },
             },
             h('div', { className: 'cf-card-head' },
-              h('span', { className: 'cf-chip' }, fmt('trash.chip')),
-              h('span', { className: 'cf-card-time' }, clockText(item.deletedAt))),
-            h('h2', { className: 'cf-card-title' }, item.title === '' ? fmt('trash.untitled') : item.title),
-            h('p', { className: 'cf-card-preview' }, fmt('trash.meta', { id: item.sessionId.slice(0, 8) })))))),
+              h('span', { className: 'cf-chip' }, fmt('archive.chip')),
+              h('span', { className: 'cf-card-time' }, item.sessionId.slice(0, 8))),
+            h('h2', { className: 'cf-card-title' }, item.title === '' ? fmt('archive.untitled') : item.title),
+            h('p', { className: 'cf-card-preview' }, fmt('archive.meta', { id: item.sessionId.slice(0, 8) })))))),
 
         menu === null ? null : h('div', {
           className: 'cf-menu',
@@ -3521,32 +3355,31 @@ window.__ModuleLoader__.load({
           type: 'button',
           role: 'menuitem',
           className: 'cf-menu-item',
-          onClick: () => { void runRestore(menu.item) },
-        }, h('span', { className: 'cf-menu-icon' }, h(ImportGlyph)), h('span', { className: 'cf-menu-label' }, fmt('trash.menu.restore'))),
+          onClick: () => { void restore(menu.item) },
+        }, h('span', { className: 'cf-menu-icon' }, h(ImportGlyph)), h('span', { className: 'cf-menu-label' }, fmt('archive.menu.restore'))),
         h('button', {
           type: 'button',
           role: 'menuitem',
           className: 'cf-menu-item is-danger',
           onClick: () => { startPurge(menu.item) },
-        }, h('span', { className: 'cf-menu-icon' }, h(TrashGlyph)), h('span', { className: 'cf-menu-label' }, fmt('trash.menu.purge')))),
+        }, h('span', { className: 'cf-menu-icon' }, h(TrashGlyph)), h('span', { className: 'cf-menu-label' }, fmt('archive.menu.purge')))),
 
         detail === null ? null : h(Modal, {
-          title: fmt('trash.detail.title'),
+          title: fmt('archive.detail.title'),
           onClose: () => setDetail(null),
           footer: h(React.Fragment, null,
             h('button', {
-              type: 'button', className: 'cf-btn', onClick: () => { void runRestore(detail) },
-            }, fmt('trash.detail.restore')),
+              type: 'button', className: 'cf-btn', onClick: () => { void restore(detail) },
+            }, fmt('archive.detail.restore')),
             h('button', {
               type: 'button', className: 'cf-btn is-danger', onClick: () => startPurge(detail),
-            }, fmt('trash.detail.purge'))),
+            }, fmt('archive.detail.purge'))),
         },
-        h('h3', { className: 'cf-detail-title' }, detail.title === '' ? fmt('trash.untitled') : detail.title),
-        h('p', { className: 'cf-hint' }, fmt('trash.deletedAt', { time: clockText(detail.deletedAt) })),
-        h('p', { className: 'cf-hint' }, fmt('trash.meta', { id: detail.sessionId.slice(0, 8) }))),
+        h('h3', { className: 'cf-detail-title' }, detail.title === '' ? fmt('archive.untitled') : detail.title),
+        h('p', { className: 'cf-hint' }, fmt('archive.meta', { id: detail.sessionId.slice(0, 8) }))),
 
         purge === null ? null : h(Modal, {
-          title: fmt('trash.purge.title'),
+          title: fmt('archive.purge.title'),
           onClose: () => { setPurge(null); setConfirmText('') },
           footer: h(React.Fragment, null,
             h('button', {
@@ -3557,12 +3390,12 @@ window.__ModuleLoader__.load({
               className: 'cf-btn is-danger',
               disabled: confirmText.trim() !== expectText,
               onClick: confirmPurge,
-            }, fmt('trash.detail.purge'))),
+            }, fmt('archive.detail.purge'))),
         },
-        h('p', { className: 'cf-hint' }, fmt('trash.purge.tip')),
+        h('p', { className: 'cf-hint' }, fmt('archive.purge.tip')),
         h('p', { className: 'cf-hint cf-hint-strong' }, expectText),
         h(Field, {
-          label: fmt('trash.purge.label'),
+          label: fmt('archive.purge.label'),
           value: confirmText,
           autoFocus: true,
           onChange: (next) => {
@@ -3815,26 +3648,14 @@ ${MARKDOWN_CSS}
         order: 5,
       }, SessionLockBadge))
 
-      ctx.slots.inject('shell.overlay', () => ctx.slots.register({
-        name: 'shell.overlay',
-        id: 'chat-favorites-notice',
-        order: 62,
-      }, NoticeStack))
-
-      ctx.slots.inject('sidebar.workspaces.session.menu.item', () => ctx.slots.register({
-        name: 'sidebar.workspaces.session.menu.item',
-        id: 'chat-favorites-session-delete',
-        order: 30,
-      }, SessionDeleteMenu))
-
-      ctx.slots.inject('main', () => ctx.slots.register({ name: 'main', key: TRASH_PANEL_KEY }, TrashPanel))
+      ctx.slots.inject('main', () => ctx.slots.register({ name: 'main', key: ARCHIVE_PANEL_KEY }, ArchivePanel))
 
       ctx.slots.inject('sidebar.panellist', () => ctx.slots.register({
         name: 'sidebar.panellist',
-        id: TRASH_PANEL_KEY,
+        id: ARCHIVE_PANEL_KEY,
         order: 21,
-        label: () => fmt('trash.title'),
-      }, TrashIcon))
+        label: () => fmt('archive.title'),
+      }, ArchiveIcon))
 
       ctx.slots.inject('shell.overlay', () => ctx.slots.register({
         name: 'shell.overlay',
