@@ -104,6 +104,8 @@ window.__ModuleLoader__.load({
       'source.turn': '第 {n} 轮',
       'session.lock': '加密会话',
       'session.unlock': '取消会话加密',
+      'session.badgeLocked': '已上锁，打开需要密码',
+      'session.badgeUnlocked': '已上锁，本次已解锁',
       'dialog.sessionLock': '给会话设置密码',
       'dialog.sessionLockTip': '设置后，打开这个会话需要先输入密码；密码只保存在本机。',
       'dialog.sessionUnlock': '输入会话密码',
@@ -188,6 +190,8 @@ window.__ModuleLoader__.load({
       'source.turn': 'Turn {n}',
       'session.lock': 'Lock session',
       'session.unlock': 'Unlock session',
+      'session.badgeLocked': 'Locked — a password is required',
+      'session.badgeUnlocked': 'Locked — unlocked for this page',
       'dialog.sessionLock': 'Set a session password',
       'dialog.sessionLockTip': 'Opening this session will ask for this password. It stays on this machine.',
       'dialog.sessionUnlock': 'Session password',
@@ -1312,6 +1316,26 @@ window.__ModuleLoader__.load({
       h('path', { d: 'M13.5 3.5v3h3.3' }),
       h('path', { d: 'M12 10.5v6' }),
       h('path', { d: 'M9.6 14.2 12 16.6l2.4-2.4' }))
+    }
+
+    function LockClosedGlyph() {
+      return h('svg', {
+        width: 16, height: 16, viewBox: '0 0 24 24', 'aria-hidden': 'true', focusable: 'false',
+        fill: 'none', stroke: 'currentColor', strokeWidth: 1.9, strokeLinecap: 'round', strokeLinejoin: 'round',
+      },
+      h('rect', { x: 5.5, y: 11, width: 13, height: 9.2, rx: 2.4 }),
+      h('path', { d: 'M8.6 11V8a3.4 3.4 0 0 1 6.8 0v3' }),
+      h('path', { d: 'M12 14.6v2.2' }))
+    }
+
+    function LockOpenGlyph() {
+      return h('svg', {
+        width: 16, height: 16, viewBox: '0 0 24 24', 'aria-hidden': 'true', focusable: 'false',
+        fill: 'none', stroke: 'currentColor', strokeWidth: 1.9, strokeLinecap: 'round', strokeLinejoin: 'round',
+      },
+      h('rect', { x: 5.5, y: 11, width: 13, height: 9.2, rx: 2.4 }),
+      h('path', { d: 'M8.6 11V8a3.4 3.4 0 0 1 6.8 0' }),
+      h('path', { d: 'M12 14.6v2.2' }))
     }
 
     function ImportGlyph() {
@@ -2862,7 +2886,27 @@ window.__ModuleLoader__.load({
           setMenuOpen(false)
           sessionGate.open({ sessionId, mode: locked ? 'unlock-remove' : 'lock', replay: null })
         },
-      }, locked ? fmt('session.unlock') : fmt('session.lock'))
+      },
+      h('span', { className: 'cf-session-menu-icon' }, h(locked ? LockClosedGlyph : LockOpenGlyph)),
+      h('span', null, locked ? fmt('session.unlock') : fmt('session.lock')))
+    }
+
+    /** The 16px cell before a Session title: a closed lock, or an open one while
+        this page already unlocked the row. */
+    function SessionLockBadge(props) {
+      const [, bump] = useState(0)
+      useEffect(() => subscribeSessionLocks(() => bump((value) => value + 1)), [])
+      const sessionId = props.sessionId
+      if (sessionLocks[sessionId] === undefined) return null
+      const unlocked = unlockedSessions.has(sessionId)
+      const label = unlocked ? fmt('session.badgeUnlocked') : fmt('session.badgeLocked')
+      return h('span', {
+        className: 'cf-lock-badge',
+        'data-unlocked': unlocked ? 'true' : 'false',
+        role: 'img',
+        'aria-label': label,
+        title: label,
+      }, h(unlocked ? LockOpenGlyph : LockClosedGlyph))
     }
 
     function SessionLockGate() {
@@ -2950,6 +2994,7 @@ window.__ModuleLoader__.load({
         }
         if (mode === 'unlock') {
           unlockedSessions.add(gate.sessionId)
+          notifySessionLocks()
           const replay = gate.replay
           sessionGate.close()
           if (replay !== null && replay !== undefined && typeof replay.click === 'function') replay.click()
@@ -3144,8 +3189,13 @@ ${MARKDOWN_CSS}
 .cf-error{margin:0;font-size:12px;line-height:1.6;color:var(--dsw-alias-state-error-primary,#c0392b)}
 .cf-delete-title{margin:0;font-size:13px;font-weight:600;color:var(--dsw-alias-label-primary,#111);word-break:break-word}
 .cf-btn:focus-visible,.cf-icon-btn:focus-visible,.cf-menu-item:focus-visible,.cf-import:focus-visible{outline:var(--dsw-focus-ring-width,2px) solid var(--dsw-focus-ring-color,var(--dsw-alias-state-business-primary,#3778bd));outline-offset:2px}
-.cf-session-menu-item{display:flex;align-items:center;width:100%;min-height:32px;padding:6px 8px;border:0;border-radius:var(--dsw-radius-md,12px);background:transparent;color:var(--dsw-alias-label-primary,#111);font:inherit;font-size:14px;line-height:22px;text-align:left;cursor:pointer}
+.cf-session-menu-item{display:flex;align-items:center;gap:8px;width:100%;min-height:32px;padding:6px 8px;border:0;border-radius:var(--dsw-radius-md,12px);background:transparent;color:var(--dsw-alias-label-primary,#111);font:inherit;font-size:14px;line-height:22px;text-align:left;cursor:pointer}
 @media (hover:hover){.cf-session-menu-item:hover{background:var(--dsw-alias-interactive-bg-hover,rgba(38,49,72,.06))}}
+.cf-session-menu-icon{flex:0 0 auto;display:inline-flex;align-items:center;justify-content:center;width:16px;height:16px;color:var(--dsw-alias-menu-icon,var(--dsw-alias-label-secondary,#6b6b6b))}
+.cf-session-menu-icon svg{width:16px;height:16px}
+.cf-lock-badge{display:inline-flex;align-items:center;justify-content:center;width:16px;height:16px;flex:0 0 auto;color:var(--dsw-alias-label-tertiary,#8a8a8a)}
+.cf-lock-badge svg{width:13px;height:13px}
+.cf-lock-badge[data-unlocked='true']{opacity:.55}
 .cf-toast{position:fixed;left:50%;bottom:96px;transform:translate(-50%,0);z-index:2147483002;padding:8px 16px;border-radius:999px;font-size:13px;line-height:20px;color:var(--dsw-alias-label-primary,#111);background:var(--dsw-specific-menu,rgba(252,253,254,.94));-webkit-backdrop-filter:var(--dsw-menu-backdrop-filter,blur(40px) saturate(150%));backdrop-filter:var(--dsw-menu-backdrop-filter,blur(40px) saturate(150%));box-shadow:var(--dsw-elevation-prominent,0 0 0 .5px rgba(0,0,0,.16),0 3px 8px rgba(0,0,0,.04),0 0 20px rgba(0,0,0,.05));pointer-events:none;animation:cf-toast 320ms var(--cf-ease) backwards}
 @keyframes cf-toast{from{opacity:0;transform:translate(-50%,10px)}to{opacity:1;transform:translate(-50%,0)}}
 .cf-act-wrap{position:relative;display:inline-flex;align-items:center}
@@ -3205,6 +3255,12 @@ ${MARKDOWN_CSS}
         id: 'chat-favorites-session-lock',
         order: 40,
       }, SessionLockMenu))
+
+      ctx.slots.inject('sidebar.session.row.leading', () => ctx.slots.register({
+        name: 'sidebar.session.row.leading',
+        id: 'chat-favorites-session-lock-mark',
+        order: 5,
+      }, SessionLockBadge))
 
       ctx.slots.inject('shell.overlay', () => ctx.slots.register({
         name: 'shell.overlay',
