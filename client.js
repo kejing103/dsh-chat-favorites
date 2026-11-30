@@ -133,6 +133,7 @@ window.__ModuleLoader__.load({
       'error.trashUnavailable': '拿不到宿主的归档能力，会话没有移走。',
       'error.trashRefused': '宿主拒绝了归档（会话可能正在运行），会话没有移走。',
       'error.trashRestore': '恢复失败。',
+      'error.trashPurge': '彻底删除失败：{msg}',
       'dialog.sessionLock': '给会话设置密码',
       'dialog.sessionLockTip': '设置后，打开这个会话需要先输入密码；密码只保存在本机。',
       'dialog.sessionUnlock': '输入会话密码',
@@ -245,6 +246,7 @@ window.__ModuleLoader__.load({
       'error.trashUnavailable': 'The archive service is unreachable; the session was not moved.',
       'error.trashRefused': 'The host refused to archive it (the session may be running).',
       'error.trashRestore': 'Restore failed.',
+      'error.trashPurge': 'Permanent delete failed: {msg}',
       'dialog.sessionLock': 'Set a session password',
       'dialog.sessionLockTip': 'Opening this session will ask for this password. It stays on this machine.',
       'dialog.sessionUnlock': 'Session password',
@@ -3279,16 +3281,48 @@ window.__ModuleLoader__.load({
     }
 
     function purgeTrashItem(sessionId) {
-      const next = trashItems.filter(entry => entry.sessionId !== sessionId)
-      if (next.length === trashItems.length) return false
-      if (!writeTrashItems(next)) return false
-      trashItems = next
-      notifyTrash()
-      return true
+      return purgeSessionFiles(sessionId).then((result) => {
+        if (!result.ok) return result
+        const next = trashItems.filter(entry => entry.sessionId !== sessionId)
+        if (next.length === trashItems.length) return { ok: true }
+        if (!writeTrashItems(next)) return { ok: false, error: fmt('error.storage') }
+        trashItems = next
+        notifyTrash()
+        return { ok: true }
+      })
     }
 
     function trashOrdered() {
       return trashItems.slice().sort((left, right) => left.order - right.order)
+    }
+
+    /* The Host half owns the real teardown; the page only asks it to run. */
+    const PURGE_PATH = '/plugins/dsh-chat-favorites/purge'
+
+    async function purgeSessionFiles(sessionId) {
+      if (typeof fetch !== 'function') return { ok: false, error: fmt('error.trashPurge', { msg: 'fetch' }) }
+      let response = null
+      try {
+        response = await fetch(PURGE_PATH, {
+          method: 'POST',
+          credentials: 'same-origin',
+          headers: { 'content-type': 'application/json' },
+          body: JSON.stringify({ sessionId }),
+        })
+      } catch (error) {
+        return { ok: false, error: fmt('error.trashPurge', { msg: 'network' }) }
+      }
+      let data = {}
+      try {
+        data = await response.json()
+      } catch (error) {
+        data = {}
+      }
+      if (!response.ok || data.ok !== true) {
+        const detail = typeof data.msg === 'string' && data.msg !== '' ? data.msg : `HTTP ${response.status}`
+        return { ok: false, error: fmt('error.trashPurge', { msg: detail }) }
+      }
+      return { ok: true }
     }
 
     /** Frame-wide one-line notice, used by the row menu that owns no panel. */
@@ -3428,16 +3462,17 @@ window.__ModuleLoader__.load({
         setPurge(item)
       }
 
-      const confirmPurge = () => {
+      const confirmPurge = async () => {
         if (purge === null) return
         if (confirmText.trim() !== expectText) {
           setNotice(fmt('trash.purge.mismatch'))
           return
         }
-        const ok = purgeTrashItem(purge.sessionId)
+        const target = purge
         setPurge(null)
         setConfirmText('')
-        setNotice(ok ? fmt('trash.purged') : fmt('error.storage'))
+        const result = await purgeTrashItem(target.sessionId)
+        setNotice(result.ok ? fmt('trash.purged') : result.error)
       }
 
       return h('div', { className: 'cf-board cf-board-trash' },
