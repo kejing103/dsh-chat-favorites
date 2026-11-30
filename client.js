@@ -128,7 +128,10 @@ window.__ModuleLoader__.load({
       'trash.purge.mismatch': '确认文字不匹配。',
       'trash.restored': '已恢复会话。',
       'trash.purged': '已从回收站移除。',
+      'trash.moved': '已移入回收站。',
       'error.trashArchive': '归档失败，会话没有移入回收站。',
+      'error.trashUnavailable': '拿不到宿主的归档能力，会话没有移走。',
+      'error.trashRefused': '宿主拒绝了归档（会话可能正在运行），会话没有移走。',
       'error.trashRestore': '恢复失败。',
       'dialog.sessionLock': '给会话设置密码',
       'dialog.sessionLockTip': '设置后，打开这个会话需要先输入密码；密码只保存在本机。',
@@ -237,7 +240,10 @@ window.__ModuleLoader__.load({
       'trash.purge.mismatch': 'That text does not match.',
       'trash.restored': 'Session restored.',
       'trash.purged': 'Removed from the recycle bin.',
+      'trash.moved': 'Moved to the recycle bin.',
       'error.trashArchive': 'Archiving failed; the session was not moved.',
+      'error.trashUnavailable': 'The archive service is unreachable; the session was not moved.',
+      'error.trashRefused': 'The host refused to archive it (the session may be running).',
       'error.trashRestore': 'Restore failed.',
       'dialog.sessionLock': 'Set a session password',
       'dialog.sessionLockTip': 'Opening this session will ask for this password. It stays on this machine.',
@@ -3230,12 +3236,14 @@ window.__ModuleLoader__.load({
     async function archiveOnHost(sessionId) {
       /* Without the Workspace controller the row cannot leave the sidebar, and
          a recycle-bin entry that hides nothing would be a lie. */
-      if (workspaceApi === null || typeof workspaceApi.archiveSession !== 'function') return false
+      if (workspaceApi === null || typeof workspaceApi.archiveSession !== 'function') {
+        return { ok: false, error: fmt('error.trashUnavailable') }
+      }
       try {
         await workspaceApi.archiveSession(sessionId, { stopActivity: true })
-        return true
+        return { ok: true }
       } catch (error) {
-        return false
+        return { ok: false, error: fmt('error.trashRefused') }
       }
     }
 
@@ -3243,7 +3251,7 @@ window.__ModuleLoader__.load({
       if (sessionId === '') return { ok: false, error: fmt('error.trashArchive') }
       if (trashItems.some(entry => entry.sessionId === sessionId)) return { ok: true }
       const archived = await archiveOnHost(sessionId)
-      if (!archived) return { ok: false, error: fmt('error.trashArchive') }
+      if (!archived.ok) return archived
       const placed = trashItems.map(entry => entry.order)
       const order = placed.length === 0 ? 0 : Math.min(...placed) - 1
       const next = [{ sessionId, title, deletedAt: Date.now(), order }].concat(trashItems)
@@ -3283,6 +3291,44 @@ window.__ModuleLoader__.load({
       return trashItems.slice().sort((left, right) => left.order - right.order)
     }
 
+    /** Frame-wide one-line notice, used by the row menu that owns no panel. */
+    const appNotice = {
+      text: '',
+      listeners: new Set(),
+      show(text) {
+        if (text === '') return
+        appNotice.text = text
+        appNotice.listeners.forEach((listener) => listener())
+      },
+      clear() {
+        appNotice.text = ''
+        appNotice.listeners.forEach((listener) => listener())
+      },
+      subscribe(listener) {
+        appNotice.listeners.add(listener)
+        return () => {
+          appNotice.listeners.delete(listener)
+        }
+      },
+    }
+
+    function showNotice(text) {
+      appNotice.show(text)
+    }
+
+    function NoticeStack() {
+      const [, bump] = useState(0)
+      useEffect(() => appNotice.subscribe(() => bump((value) => value + 1)), [])
+      const text = appNotice.text
+      useEffect(() => {
+        if (text === '') return undefined
+        const timer = window.setTimeout(() => appNotice.clear(), 2800)
+        return () => window.clearTimeout(timer)
+      }, [text])
+      if (text === '') return null
+      return h('div', { className: 'cf-toast', role: 'status' }, text)
+    }
+
     /** Row action: archive the Session and record it in the recycle bin. */
     function SessionDeleteMenu(props) {
       const useMenuOpenState = props.useMenuOpenState
@@ -3299,7 +3345,9 @@ window.__ModuleLoader__.load({
           const title = typeof props.displayTitle === 'string' && props.displayTitle !== ''
             ? props.displayTitle
             : fmt('trash.untitled')
-          void trashSession(props.sessionId, title)
+          void trashSession(props.sessionId, title).then((result) => {
+            showNotice(result.ok ? fmt('trash.moved') : result.error)
+          })
         },
       },
       h('span', { className: 'cf-session-menu-icon' }, h(TrashGlyph)),
@@ -3684,6 +3732,20 @@ ${MARKDOWN_CSS}
       } catch (error) {
         workspaceApi = null
       }
+      /* The plugin does not hard-depend on the controller: when the service
+         becomes reachable it is picked up here. */
+      if (workspaceApi === null && typeof ctx.inject === 'function') {
+        try {
+          ctx.inject(['workspaces'], (inner) => {
+            const api = inner && typeof inner.get === 'function' ? inner.get('workspaces') : undefined
+            const direct = inner && inner.workspaces !== undefined ? inner.workspaces : undefined
+            const next = api !== undefined && api !== null ? api : direct
+            if (next !== undefined && next !== null) workspaceApi = next
+          })
+        } catch (error) {
+          workspaceApi = null
+        }
+      }
 
       ctx.slots.inject('main', () => ctx.slots.register({ name: 'main', key: PANEL_KEY }, FavoritesPanel))
 
@@ -3717,6 +3779,12 @@ ${MARKDOWN_CSS}
         id: 'chat-favorites-session-lock-mark',
         order: 5,
       }, SessionLockBadge))
+
+      ctx.slots.inject('shell.overlay', () => ctx.slots.register({
+        name: 'shell.overlay',
+        id: 'chat-favorites-notice',
+        order: 62,
+      }, NoticeStack))
 
       ctx.slots.inject('sidebar.workspaces.session.menu.item', () => ctx.slots.register({
         name: 'sidebar.workspaces.session.menu.item',
