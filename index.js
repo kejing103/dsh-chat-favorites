@@ -19,8 +19,11 @@ import { dirname } from 'node:path'
 export const name = 'dsh-chat-favorites'
 
 /* The endpoint only exists while every service below is reachable; the page
-   degrades to "purge failed" instead of pretending the files are gone. */
-export const inject = ['sessionPersistence', 'workspaceRegistry', 'sessions', 'webServer', 'storageDomain']
+   degrades to "purge failed" instead of pretending the files are gone.
+   `storageDomain` is optional: it is probed at call time, because a hard
+   dependency on it keeps the whole Host half from loading when that plugin is
+   absent — which surfaces in the page as HTTP 405 from the static handler. */
+export const inject = ['sessionPersistence', 'workspaceRegistry', 'sessions', 'webServer']
 
 const PURGE_PATH = '/plugins/dsh-chat-favorites/purge'
 
@@ -59,7 +62,7 @@ async function detachWorkspaceRecords(ctx, sessionId) {
 
 async function dropProjectionCache(ctx, sessionId) {
   try {
-    const domain = ctx.storageDomain
+    const domain = typeof ctx.get === 'function' ? ctx.get('storageDomain') : undefined
     if (domain === undefined || domain === null || typeof domain.get !== 'function') return
     const cache = domain.get('session_projcache')
     if (cache === undefined || cache === null) return
