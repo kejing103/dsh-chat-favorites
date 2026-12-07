@@ -3,9 +3,11 @@
   Installs the Conversation favorites plugin into a DeepSeek Harness profile.
 
 .DESCRIPTION
-  Links this folder into <profile>/node_modules and registers the bundle in the
-  profile manifest, then asks you to restart the app. Running it again updates
-  the registration; -Uninstall removes it.
+  Copies this folder into the DSH plugin directory (~/.dsh/plugins) and links
+  that installed copy into the profile, then asks you to restart the app. The
+  original folder can be moved or deleted afterwards; the installed copy is
+  what DSH loads. Running it again refreshes the installed copy; -Uninstall
+  removes the registration.
 
 .EXAMPLE
   .\install.ps1
@@ -25,13 +27,17 @@ param(
 $ErrorActionPreference = 'Stop'
 
 $packageName = '@local/dsh-chat-favorites'
-$packageDir = Split-Path -Parent $MyInvocation.MyCommand.Path
+$folderName = 'dsh-chat-favorites'
+$sourceDir = Split-Path -Parent $MyInvocation.MyCommand.Path
+$pluginsRoot = Join-Path $env:USERPROFILE '.dsh\plugins'
+$installDir = Join-Path $pluginsRoot $folderName
 $profileDir = Join-Path $env:USERPROFILE (Join-Path '.dsh\profiles' $Profile)
 $manifest = Join-Path $profileDir 'package.json'
 
 Write-Host ''
 Write-Host 'Conversation favorites - installer' -ForegroundColor Cyan
-Write-Host "  plugin : $packageDir"
+Write-Host "  source : $sourceDir"
+Write-Host "  install: $installDir"
 Write-Host "  profile: $profileDir"
 Write-Host ''
 
@@ -62,7 +68,7 @@ if ($null -ne $json.dsh.profile.bundles) {
 }
 
 $scopeDir = Join-Path $profileDir 'node_modules\@local'
-$linkDir = Join-Path $scopeDir 'dsh-chat-favorites'
+$linkDir = Join-Path $scopeDir $folderName
 
 if ($Uninstall) {
   if ($json.dependencies.PSObject.Properties.Name -contains $packageName) {
@@ -73,9 +79,29 @@ if ($Uninstall) {
     (Get-Item $linkDir).Delete()
   }
   Write-Host 'Removed from the profile.'
+  Write-Host "The installed copy is still at: $installDir"
 } else {
-  $link = 'link:' + ($packageDir -replace '\\', '/')
-  $json.dependencies | Add-Member -NotePropertyName $packageName -NotePropertyValue $link -Force
+  # Refresh the installed copy: DSH loads this one, not the source folder.
+  $samePath = $false
+  try {
+    $samePath = ([System.IO.Path]::GetFullPath($sourceDir).TrimEnd('\') -ieq [System.IO.Path]::GetFullPath($installDir).TrimEnd('\'))
+  } catch {
+    $samePath = $false
+  }
+  if ($samePath) {
+    Write-Host 'Source is already the install folder; skipping the copy.'
+  } else {
+    if (Test-Path $installDir) {
+      Remove-Item $installDir -Recurse -Force
+    }
+    New-Item -ItemType Directory -Path $installDir -Force | Out-Null
+    Get-ChildItem -LiteralPath $sourceDir -Force | Where-Object { $_.Name -notin @('.git', 'node_modules') } | ForEach-Object {
+      Copy-Item -LiteralPath $_.FullName -Destination $installDir -Recurse -Force
+    }
+    Write-Host "Copied into: $installDir"
+  }
+
+  $json.dependencies | Add-Member -NotePropertyName $packageName -NotePropertyValue 'file:../../plugins/dsh-chat-favorites' -Force
   if ($bundles -notcontains $packageName) {
     $bundles += $packageName
   }
@@ -83,7 +109,7 @@ if ($Uninstall) {
     (Get-Item $linkDir).Delete()
   }
   New-Item -ItemType Directory -Path $scopeDir -Force | Out-Null
-  New-Item -ItemType Junction -Path $linkDir -Target $packageDir | Out-Null
+  New-Item -ItemType Junction -Path $linkDir -Target $installDir | Out-Null
   Write-Host "Linked to: $linkDir"
 }
 

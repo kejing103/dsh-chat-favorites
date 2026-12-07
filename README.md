@@ -25,7 +25,7 @@
 2. 双击 `install.cmd`（或在 PowerShell 里执行 `.\install.ps1`）。
 3. 重启 DeepSeek Harness，左侧边栏就会出现「对话收藏夹」。
 
-脚本会把本目录链接进 DSH 的插件目录，并登记到当前 profile（默认 `desktop`）。重复运行即更新。
+脚本会把插件**复制**到 DSH 的插件目录（`~/.dsh/plugins/dsh-chat-favorites`）并登记到当前 profile（默认 `desktop`），之后本目录怎么挪都不影响。改了代码再跑一次即可更新副本。
 
 指定别的 profile：`.\install.ps1 -Profile work`
 卸载：`.\install.ps1 -Uninstall`
