@@ -3017,6 +3017,28 @@ window.__ModuleLoader__.load({
       }, h(unlocked ? LockOpenGlyph : LockClosedGlyph))
     }
 
+    /** The Session the page is showing, reported by the conversation header. */
+    let currentSessionId = null
+
+    function gateIfLocked(sessionId) {
+      if (sessionGate.value !== null) return false
+      if (!shouldGateSession(sessionId)) return false
+      sessionGate.open({ sessionId, mode: 'startup', replay: null })
+      return true
+    }
+
+    /** Mounted once per open Session. Gates immediately when that Session is
+        locked, so a restored transcript never shows before the check runs. */
+    function SessionLockProbe(props) {
+      useEffect(() => {
+        const sessionId = typeof props.sessionId === 'string' ? props.sessionId : ''
+        if (sessionId === '') return
+        currentSessionId = sessionId
+        gateIfLocked(sessionId)
+      }, [props.sessionId])
+      return null
+    }
+
     function SessionLockGate() {
       const [, bump] = useState(0)
       const [password, setPassword] = useState('')
@@ -3058,12 +3080,13 @@ window.__ModuleLoader__.load({
       }, [])
 
       /* DSH restores the last open Session at startup without any click, so the
-         row guard never runs. Read the selected row directly, and check again
-         whenever that selection changes or the window comes back. */
+         row guard never runs. The conversation header reports the Session it is
+         showing; the sidebar row is only a fallback, because a collapsed
+         sidebar renders no rows at all. */
       useEffect(() => {
         const check = () => {
           if (sessionGate.value !== null) return
-          const sessionId = selectedSessionId()
+          const sessionId = currentSessionId !== null ? currentSessionId : selectedSessionId()
           if (sessionId === null) return
           if (!shouldGateSession(sessionId)) return
           sessionGate.open({ sessionId, mode: 'startup', replay: null })
@@ -3728,6 +3751,12 @@ ${MARKDOWN_CSS}
         order: 21,
         label: () => fmt('archive.title'),
       }, ArchiveIcon))
+
+      ctx.slots.inject('conversation.session.header.actions', () => ctx.slots.register({
+        name: 'conversation.session.header.actions',
+        id: 'chat-favorites-session-probe',
+        order: 1,
+      }, SessionLockProbe))
 
       ctx.slots.inject('shell.overlay', () => ctx.slots.register({
         name: 'shell.overlay',
