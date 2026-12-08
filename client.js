@@ -3019,9 +3019,13 @@ window.__ModuleLoader__.load({
 
     /** The Session the page is showing, reported by the conversation header. */
     let currentSessionId = null
+    /* Set while "open a new session" is switching away: the old Session is still
+       the current one for a moment, and re-gating it would pop the dialog twice. */
+    let suppressedSessionId = null
 
     function gateIfLocked(sessionId) {
       if (sessionGate.value !== null) return false
+      if (suppressedSessionId !== null && suppressedSessionId === sessionId) return false
       if (!shouldGateSession(sessionId)) return false
       sessionGate.open({ sessionId, mode: 'startup', replay: null })
       return true
@@ -3034,6 +3038,7 @@ window.__ModuleLoader__.load({
         const sessionId = typeof props.sessionId === 'string' ? props.sessionId : ''
         if (sessionId === '') return
         currentSessionId = sessionId
+        if (suppressedSessionId !== null && suppressedSessionId !== sessionId) suppressedSessionId = null
         gateIfLocked(sessionId)
       }, [props.sessionId])
       return null
@@ -3147,10 +3152,23 @@ window.__ModuleLoader__.load({
           : (startup ? fmt('dialog.sessionStartupTip') : fmt('dialog.sessionUnlockTip')))
 
       /* A startup gate cannot simply close: the page already shows the Session
-         underneath. Leaving means opening a fresh Session instead. */
+         underneath. Leaving means opening a fresh Session instead, and the old
+         Session stays "current" for a moment — suppress it so the gate does not
+         pop straight back. */
       const leaveGate = () => {
+        const sessionId = gate.sessionId
         sessionGate.close()
-        if (startup) openNewSessionView()
+        if (!startup) return
+        suppressedSessionId = sessionId
+        window.setTimeout(() => {
+          if (suppressedSessionId === sessionId) suppressedSessionId = null
+        }, 4000)
+        const switched = openNewSessionView()
+        if (!switched) {
+          /* Nowhere to go: keep the transcript hidden and ask again. */
+          suppressedSessionId = null
+          sessionGate.open({ sessionId, mode: 'startup', replay: null })
+        }
       }
 
       const submit = async () => {
