@@ -134,8 +134,7 @@ window.__ModuleLoader__.load({
       'dialog.sessionLockTip': '设置后，打开这个会话需要先输入密码；密码只保存在本机。',
       'dialog.sessionUnlock': '输入会话密码',
       'dialog.sessionUnlockTip': '这个会话已加密，输入密码后进入。',
-      'cover.switching': '正在打开新会话…',
-      'dialog.sessionUnlockRemove': '取消会话加密',
+'dialog.sessionUnlockRemove': '取消会话加密',
       'dialog.sessionUnlockRemoveTip': '输入密码确认后，这个会话将不再需要密码。',
     }
 
@@ -244,7 +243,6 @@ window.__ModuleLoader__.load({
       'dialog.sessionLockTip': 'Opening this session will ask for this password. It stays on this machine.',
       'dialog.sessionUnlock': 'Session password',
       'dialog.sessionUnlockTip': 'This session is locked. Enter its password to open it.',
-      'cover.switching': 'Opening a new session…',
       'dialog.sessionUnlockRemove': 'Remove the session lock',
       'dialog.sessionUnlockRemoveTip': 'Enter the password to confirm; the session will no longer ask for one.',
     }
@@ -3030,87 +3028,17 @@ window.__ModuleLoader__.load({
 
     /** The Session the page is showing, reported by the conversation header. */
     let currentSessionId = null
-    let leavingSessionId = null
-    let coverNode = null
 
-    function showCover() {
-      if (coverNode !== null) return coverNode
-      if (typeof document === 'undefined' || document.body === undefined || document.body === null) return null
-      const cover = document.createElement('div')
-      cover.className = 'cf-cover'
-      const box = document.createElement('div')
-      box.className = 'cf-cover-box'
-      const text = document.createElement('p')
-      text.className = 'cf-cover-text'
-      text.textContent = fmt('cover.switching')
-      const button = document.createElement('button')
-      button.type = 'button'
-      button.className = 'cf-cover-btn'
-      button.textContent = fmt('action.newSession')
-      button.hidden = true
-      box.append(text, button)
-      cover.append(box)
-      document.body.append(cover)
-      coverNode = cover
-      cover.__box = box
-      cover.__text = text
-      cover.__button = button
-      return cover
-    }
-
-    function hideCover() {
-      if (coverNode === null) return
-      if (typeof coverNode.remove === 'function') coverNode.remove()
-      coverNode = null
-    }
-
-    /* A locked Session must never be readable. Cover the frame, then keep asking
-       the layout for a fresh Session until one is on screen; the cover lifts when
-       the probe reports a different Session. No password dialog is raised here. */
-    function leaveLockedSession(sessionId) {
-      if (sessionGate.value !== null) return false
-      if (!shouldGateSession(sessionId)) return false
-      if (leavingSessionId === sessionId) return false
-      leavingSessionId = sessionId
-      const cover = showCover()
-      let attempts = 0
-      const attempt = () => {
-        attempts += 1
-        if (openNewSessionView()) return
-        if (attempts < 25) {
-          window.setTimeout(attempt, 200)
-          return
-        }
-        /* Still nothing after five seconds: leave the cover up and let the user
-           nudge it, rather than revealing the transcript. */
-        if (cover !== null && cover.__button) cover.__button.hidden = false
-      }
-      if (cover !== null && cover.__button) {
-        cover.__button.addEventListener('click', () => {
-          if (cover.__text) cover.__text.textContent = fmt('cover.switching')
-          cover.__button.hidden = true
-          attempts = 0
-          attempt()
-        })
-      }
-      attempt()
-      return true
-    }
-
-    /** Mounted once per open Session: leaves at once when it is locked. */
+    /** Mounted once per open Session: raises the gate at once when it is locked.
+        No cover and no automatic switch — the gate is the unlock dialog itself. */
     function SessionLockProbe(props) {
       useEffect(() => {
         const sessionId = typeof props.sessionId === 'string' ? props.sessionId : ''
         if (sessionId === '') return
         currentSessionId = sessionId
-        if (!shouldGateSession(sessionId)) {
-          if (leavingSessionId !== null && leavingSessionId !== sessionId) {
-            leavingSessionId = null
-            hideCover()
-          }
-          return
-        }
-        leaveLockedSession(sessionId)
+        if (sessionGate.value !== null) return
+        if (!shouldGateSession(sessionId)) return
+        sessionGate.open({ sessionId, mode: 'unlock', replay: null })
       }, [props.sessionId])
       return null
     }
@@ -3161,9 +3089,11 @@ window.__ModuleLoader__.load({
          sidebar renders no rows at all. */
       useEffect(() => {
         const check = () => {
+          if (sessionGate.value !== null) return
           const sessionId = currentSessionId !== null ? currentSessionId : selectedSessionId()
           if (sessionId === null) return
-          leaveLockedSession(sessionId)
+          if (!shouldGateSession(sessionId)) return
+          sessionGate.open({ sessionId, mode: 'unlock', replay: null })
         }
         const timer = window.setTimeout(check, 400)
         const observer = typeof MutationObserver === 'function'
@@ -3652,11 +3582,6 @@ h5.cf-md-heading,h6.cf-md-heading{font-size:16px}
 /* The startup gate hides a restored transcript, so its veil is solid. */
 .cf-scrim.is-opaque{background:var(--dsw-alias-bg-base,#fff)}
 /* Covers the frame while a locked Session is being left for a fresh one. */
-.cf-cover{position:fixed;inset:0;z-index:2147483100;display:flex;align-items:center;justify-content:center;background:var(--dsw-alias-bg-base,#fff);animation:cf-fade 80ms var(--cf-ease) backwards}
-.cf-cover-box{display:flex;flex-direction:column;align-items:center;gap:12px}
-.cf-cover-text{margin:0;font-size:13px;line-height:20px;color:var(--dsw-alias-label-secondary,#6b6b6b)}
-.cf-cover-btn{height:34px;padding:0 16px;border:0.5px solid var(--dsw-alias-border-l4,rgba(0,0,0,.16));border-radius:var(--dsw-radius-md,12px);background:transparent;color:var(--dsw-alias-label-primary,#111);font:inherit;font-size:13px;cursor:pointer}
-@media (hover:hover){.cf-cover-btn:hover{background:var(--dsw-alias-interactive-bg-hover,rgba(38,49,72,.06))}}
 @keyframes cf-fade{from{opacity:0}to{opacity:1}}
 .cf-dialog{width:min(460px,100%);max-height:min(82vh,720px);display:flex;flex-direction:column;border:0;border-radius:var(--dsw-radius-panel,28px);background:var(--dsw-alias-bg-base,#fff);box-shadow:var(--dsw-elevation-prominent,0 0 0 .5px rgba(0,0,0,.16),0 3px 8px rgba(0,0,0,.04),0 0 20px rgba(0,0,0,.05));overflow:hidden;animation:cf-sheet 300ms var(--cf-ease) backwards}
 @keyframes cf-sheet{from{opacity:0;transform:translate3d(0,18px,0) scale(.985)}to{opacity:1;transform:none}}
