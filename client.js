@@ -86,6 +86,7 @@ window.__ModuleLoader__.load({
       'dialog.deleteTip': '删除后无法恢复。',
       'dialog.copied': '已复制',
       'action.cancel': '取消',
+      'action.newSession': '打开新会话',
       'action.confirm': '确定',
       'action.save': '保存',
       'action.delete': '删除',
@@ -133,6 +134,8 @@ window.__ModuleLoader__.load({
       'dialog.sessionLockTip': '设置后，打开这个会话需要先输入密码；密码只保存在本机。',
       'dialog.sessionUnlock': '输入会话密码',
       'dialog.sessionUnlockTip': '这个会话已加密，输入密码后进入。',
+      'dialog.sessionStartup': '这个会话已加密',
+      'dialog.sessionStartupTip': '输入密码后继续；也可以直接打开一个新会话。',
       'dialog.sessionUnlockRemove': '取消会话加密',
       'dialog.sessionUnlockRemoveTip': '输入密码确认后，这个会话将不再需要密码。',
     }
@@ -194,6 +197,7 @@ window.__ModuleLoader__.load({
       'dialog.deleteTip': 'This cannot be undone.',
       'dialog.copied': 'Copied',
       'action.cancel': 'Cancel',
+      'action.newSession': 'Open a new session',
       'action.confirm': 'Confirm',
       'action.save': 'Save',
       'action.delete': 'Delete',
@@ -241,6 +245,8 @@ window.__ModuleLoader__.load({
       'dialog.sessionLockTip': 'Opening this session will ask for this password. It stays on this machine.',
       'dialog.sessionUnlock': 'Session password',
       'dialog.sessionUnlockTip': 'This session is locked. Enter its password to open it.',
+      'dialog.sessionStartup': 'This session is locked',
+      'dialog.sessionStartupTip': 'Enter its password to continue, or open a new session instead.',
       'dialog.sessionUnlockRemove': 'Remove the session lock',
       'dialog.sessionUnlockRemoveTip': 'Enter the password to confirm; the session will no longer ask for one.',
     }
@@ -2950,6 +2956,12 @@ window.__ModuleLoader__.load({
     }
 
     /** Session rows carry `data-row-key="session:<id>"`; the guard reads it. */
+    function shouldGateSession(sessionId) {
+      if (typeof sessionId !== 'string' || sessionId === '') return false
+      if (sessionLocks[sessionId] === undefined) return false
+      return !unlockedSessions.has(sessionId)
+    }
+
     function lockedSessionFor(target) {
       if (!(target instanceof Element)) return null
       if (target.closest('.cf-scrim, .cf-menu, .cf-ctx')) return null
@@ -2958,8 +2970,7 @@ window.__ModuleLoader__.load({
       const key = row.getAttribute('data-row-key') || ''
       const sessionId = key.slice('session:'.length)
       if (sessionId === '') return null
-      if (sessionLocks[sessionId] === undefined) return null
-      if (unlockedSessions.has(sessionId)) return null
+      if (!shouldGateSession(sessionId)) return null
       return row
     }
 
@@ -3046,6 +3057,39 @@ window.__ModuleLoader__.load({
         }
       }, [])
 
+      /* DSH restores the last open Session at startup without any click, so the
+         row guard never runs. Read the selected row directly, and check again
+         whenever that selection changes or the window comes back. */
+      useEffect(() => {
+        const check = () => {
+          if (sessionGate.value !== null) return
+          const sessionId = selectedSessionId()
+          if (sessionId === null) return
+          if (!shouldGateSession(sessionId)) return
+          sessionGate.open({ sessionId, mode: 'startup', replay: null })
+        }
+        const timer = window.setTimeout(check, 400)
+        const observer = typeof MutationObserver === 'function'
+          ? new MutationObserver(() => check())
+          : null
+        if (observer !== null) {
+          observer.observe(document.body, {
+            subtree: true,
+            attributes: true,
+            attributeFilter: ['aria-selected'],
+          })
+        }
+        const onVisible = () => {
+          if (document.visibilityState === 'visible') check()
+        }
+        document.addEventListener('visibilitychange', onVisible)
+        return () => {
+          window.clearTimeout(timer)
+          if (observer !== null) observer.disconnect()
+          document.removeEventListener('visibilitychange', onVisible)
+        }
+      }, [])
+
       /* Lock again once the window stops being in front of the user: minimized,
          hidden, or going away. */
       useEffect(() => {
@@ -3067,12 +3111,24 @@ window.__ModuleLoader__.load({
       if (gate === null) return null
 
       const mode = gate.mode
+      const startup = mode === 'startup'
       const title = mode === 'lock'
         ? fmt('dialog.sessionLock')
-        : (mode === 'unlock-remove' ? fmt('dialog.sessionUnlockRemove') : fmt('dialog.sessionUnlock'))
+        : (mode === 'unlock-remove'
+          ? fmt('dialog.sessionUnlockRemove')
+          : (startup ? fmt('dialog.sessionStartup') : fmt('dialog.sessionUnlock')))
       const tip = mode === 'lock'
         ? fmt('dialog.sessionLockTip')
-        : (mode === 'unlock-remove' ? fmt('dialog.sessionUnlockRemoveTip') : fmt('dialog.sessionUnlockTip'))
+        : (mode === 'unlock-remove'
+          ? fmt('dialog.sessionUnlockRemoveTip')
+          : (startup ? fmt('dialog.sessionStartupTip') : fmt('dialog.sessionUnlockTip')))
+
+      /* A startup gate cannot simply close: the page already shows the Session
+         underneath. Leaving means opening a fresh Session instead. */
+      const leaveGate = () => {
+        sessionGate.close()
+        if (startup) openNewSessionView()
+      }
 
       const submit = async () => {
         if (busy) return
@@ -3106,7 +3162,7 @@ window.__ModuleLoader__.load({
           setError(result.error)
           return
         }
-        if (mode === 'unlock') {
+        if (mode === 'unlock' || mode === 'startup') {
           const replay = gate.replay
           sessionGate.close()
           if (replay !== null && replay !== undefined && typeof replay.click === 'function') replay.click()
@@ -3118,19 +3174,32 @@ window.__ModuleLoader__.load({
 
       return h(Modal, {
         title,
-        onClose: () => sessionGate.close(),
-        footer: h(React.Fragment, null,
-          h('button', {
-            type: 'button',
-            className: 'cf-btn',
-            onClick: () => sessionGate.close(),
-          }, fmt('action.cancel')),
-          h('button', {
-            type: 'button',
-            className: 'cf-btn is-primary',
-            disabled: busy,
-            onClick: submit,
-          }, fmt(mode === 'lock' ? 'action.save' : (mode === 'unlock-remove' ? 'action.confirm' : 'action.unlock')))),
+        onClose: leaveGate,
+        footer: startup
+          ? h(React.Fragment, null,
+            h('button', {
+              type: 'button',
+              className: 'cf-btn',
+              onClick: leaveGate,
+            }, fmt('action.newSession')),
+            h('button', {
+              type: 'button',
+              className: 'cf-btn is-primary',
+              disabled: busy,
+              onClick: submit,
+            }, fmt('action.unlock')))
+          : h(React.Fragment, null,
+            h('button', {
+              type: 'button',
+              className: 'cf-btn',
+              onClick: leaveGate,
+            }, fmt('action.cancel')),
+            h('button', {
+              type: 'button',
+              className: 'cf-btn is-primary',
+              disabled: busy,
+              onClick: submit,
+            }, fmt(mode === 'lock' ? 'action.save' : (mode === 'unlock-remove' ? 'action.confirm' : 'action.unlock')))),
       },
       h('p', { className: 'cf-hint' }, tip),
       h(Field, {

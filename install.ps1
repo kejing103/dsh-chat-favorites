@@ -67,6 +67,18 @@ if ($null -ne $json.dsh.profile.bundles) {
   $bundles = @($json.dsh.profile.bundles)
 }
 
+# The profile gets a real copy as well: DSH only has to resolve a folder, and a
+# copy never breaks when the install folder is moved or replaced.
+function Install-Copy([string]$from, [string]$to) {
+  if (Test-Path $to) {
+    Remove-Item $to -Recurse -Force
+  }
+  New-Item -ItemType Directory -Path $to -Force | Out-Null
+  Get-ChildItem -LiteralPath $from -Force | ForEach-Object {
+    Copy-Item -LiteralPath $_.FullName -Destination $to -Recurse -Force
+  }
+}
+
 $scopeDir = Join-Path $profileDir 'node_modules\@local'
 $linkDir = Join-Path $scopeDir $folderName
 
@@ -76,7 +88,7 @@ if ($Uninstall) {
   }
   $bundles = @($bundles | Where-Object { $_ -ne $packageName })
   if (Test-Path $linkDir) {
-    (Get-Item $linkDir).Delete()
+    Remove-Item $linkDir -Recurse -Force
   }
   Write-Host 'Removed from the profile.'
   Write-Host "The installed copy is still at: $installDir"
@@ -105,12 +117,9 @@ if ($Uninstall) {
   if ($bundles -notcontains $packageName) {
     $bundles += $packageName
   }
-  if (Test-Path $linkDir) {
-    (Get-Item $linkDir).Delete()
-  }
   New-Item -ItemType Directory -Path $scopeDir -Force | Out-Null
-  New-Item -ItemType Junction -Path $linkDir -Target $installDir | Out-Null
-  Write-Host "Linked to: $linkDir"
+  Install-Copy $installDir $linkDir
+  Write-Host "Copied into: $linkDir"
 }
 
 $json.dsh.profile | Add-Member -NotePropertyName bundles -NotePropertyValue $bundles -Force

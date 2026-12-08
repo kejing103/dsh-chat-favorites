@@ -64,8 +64,10 @@ SCOPE_DIR="$PROFILE_DIR/node_modules/@local"
 LINK_DIR="$SCOPE_DIR/$FOLDER"
 mkdir -p "$SCOPE_DIR"
 rm -rf "$LINK_DIR"
-ln -s "$INSTALL_DIR" "$LINK_DIR"
-echo "Linked to: $LINK_DIR"
+mkdir -p "$LINK_DIR"
+# A real copy, so the profile never depends on a symlink into the source tree.
+tar -C "$INSTALL_DIR" -cf - . | tar -C "$LINK_DIR" -xf -
+echo "Copied into: $LINK_DIR"
 
 echo
 echo "Restart DeepSeek Harness to load the plugin."
