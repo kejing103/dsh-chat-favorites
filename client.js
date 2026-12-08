@@ -1430,7 +1430,7 @@ window.__ModuleLoader__.load({
         return () => document.removeEventListener('keydown', onKey, true)
       }, [props.onClose])
       return h('div', {
-        className: 'cf-scrim',
+        className: props.veil === 'opaque' ? 'cf-scrim is-opaque' : 'cf-scrim',
         onMouseDown: (event) => {
           if (event.target === event.currentTarget) props.onClose()
         },
@@ -3175,6 +3175,7 @@ window.__ModuleLoader__.load({
       return h(Modal, {
         title,
         onClose: leaveGate,
+        veil: startup ? 'opaque' : 'dim',
         footer: startup
           ? h(React.Fragment, null,
             h('button', {
@@ -3573,6 +3574,8 @@ h5.cf-md-heading,h6.cf-md-heading{font-size:16px}
 .cf-menu-label{flex:1 1 auto;min-width:0;overflow:hidden;text-overflow:ellipsis}
 .cf-ctx{display:flex;flex-direction:column;gap:2px;padding:4px;border:0;border-radius:var(--dsw-radius-lg,16px);background:var(--dsw-specific-menu,rgba(252,253,254,.7));-webkit-backdrop-filter:var(--dsw-menu-backdrop-filter,blur(40px) saturate(150%));backdrop-filter:var(--dsw-menu-backdrop-filter,blur(40px) saturate(150%));box-shadow:var(--dsw-elevation-prominent,0 0 0 .5px rgba(0,0,0,.16),0 3px 8px rgba(0,0,0,.04),0 0 20px rgba(0,0,0,.05));z-index:2147483000;pointer-events:auto;transform-origin:top left;animation:cf-pop 200ms var(--cf-ease) backwards}
 .cf-scrim{position:fixed;inset:0;z-index:2147483001;display:flex;align-items:center;justify-content:center;padding:24px;background:rgba(0,0,0,.28);pointer-events:auto;animation:cf-fade 200ms var(--cf-ease) backwards}
+/* The startup gate hides a restored transcript, so its veil is solid. */
+.cf-scrim.is-opaque{background:var(--dsw-alias-bg-base,#fff)}
 @keyframes cf-fade{from{opacity:0}to{opacity:1}}
 .cf-dialog{width:min(460px,100%);max-height:min(82vh,720px);display:flex;flex-direction:column;border:0;border-radius:var(--dsw-radius-panel,28px);background:var(--dsw-alias-bg-base,#fff);box-shadow:var(--dsw-elevation-prominent,0 0 0 .5px rgba(0,0,0,.16),0 3px 8px rgba(0,0,0,.04),0 0 20px rgba(0,0,0,.05));overflow:hidden;animation:cf-sheet 300ms var(--cf-ease) backwards}
 @keyframes cf-sheet{from{opacity:0;transform:translate3d(0,18px,0) scale(.985)}to{opacity:1;transform:none}}
