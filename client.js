@@ -2901,6 +2901,9 @@ window.__ModuleLoader__.load({
 
     /* No navigation API is exposed to a panel, so the New Session control is
        clicked directly. Selectors go from structural to localized. */
+    /* Set in apply(): the layout's own "start a Session" action. */
+    let navigationApi = null
+
     const NEW_SESSION_SELECTORS = [
       'button[class*="newSession"]',
       '[data-windows-titlebar] button[class*="brand"]',
@@ -2911,6 +2914,16 @@ window.__ModuleLoader__.load({
     ]
 
     function openNewSessionView() {
+      /* The Workspace UI's own action is exact; the DOM click is only a fallback
+         for builds that do not expose it. */
+      if (navigationApi !== null && typeof navigationApi.startSession === 'function') {
+        try {
+          navigationApi.startSession()
+          return true
+        } catch (error) {
+          /* fall through to the controls below */
+        }
+      }
       for (const selector of NEW_SESSION_SELECTORS) {
         const button = document.querySelector(selector)
         if (button !== null && typeof button.click === 'function') {
@@ -3739,6 +3752,27 @@ ${MARKDOWN_CSS}
 
       ctx.effect(() => ctx.locale.register(NS, { zh, en }), 'dsh-chat-favorites: dictionaries')
       tr = ctx.locale.bind(NS)
+
+      /* The layout owns "start a Session"; reaching it directly is why leaving a
+         locked Session no longer depends on finding a button in the DOM. */
+      try {
+        const direct = typeof ctx.get === 'function' ? ctx.get('uiWorkspace') : undefined
+        const viaCtx = typeof ctx.uiWorkspace === 'object' && ctx.uiWorkspace !== null ? ctx.uiWorkspace : undefined
+        navigationApi = direct !== undefined && direct !== null ? direct : (viaCtx === undefined ? null : viaCtx)
+      } catch (error) {
+        navigationApi = null
+      }
+      if (navigationApi === null && typeof ctx.inject === 'function') {
+        try {
+          ctx.inject(['uiWorkspace'], (inner) => {
+            const api = inner && typeof inner.get === 'function' ? inner.get('uiWorkspace') : undefined
+            const value = api !== undefined && api !== null ? api : (inner ? inner.uiWorkspace : undefined)
+            if (value !== undefined && value !== null) navigationApi = value
+          })
+        } catch (error) {
+          navigationApi = null
+        }
+      }
 
       /* The recycle bin archives through the Workspace controller when the
          page exposes it; without it the bin still records what was removed. */
