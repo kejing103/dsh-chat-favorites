@@ -3029,16 +3029,25 @@ window.__ModuleLoader__.load({
     /** The Session the page is showing, reported by the conversation header. */
     let currentSessionId = null
 
-    /** Mounted once per open Session: raises the gate at once when it is locked.
-        No cover and no automatic switch — the gate is the unlock dialog itself. */
+    /** Mounted once per open Session: a locked one is swapped for a new Session
+        immediately — no cover, no prompt. Retried a couple of times in case the
+        layout was still starting up. */
     function SessionLockProbe(props) {
       useEffect(() => {
         const sessionId = typeof props.sessionId === 'string' ? props.sessionId : ''
         if (sessionId === '') return
         currentSessionId = sessionId
-        if (sessionGate.value !== null) return
         if (!shouldGateSession(sessionId)) return
-        sessionGate.open({ sessionId, mode: 'unlock', replay: null })
+        let attempts = 0
+        const attempt = () => {
+          attempts += 1
+          openNewSessionView()
+          if (attempts >= 3) return
+          window.setTimeout(() => {
+            if (currentSessionId === sessionId && shouldGateSession(sessionId)) attempt()
+          }, 1200)
+        }
+        attempt()
       }, [props.sessionId])
       return null
     }
@@ -3093,7 +3102,7 @@ window.__ModuleLoader__.load({
           const sessionId = currentSessionId !== null ? currentSessionId : selectedSessionId()
           if (sessionId === null) return
           if (!shouldGateSession(sessionId)) return
-          sessionGate.open({ sessionId, mode: 'unlock', replay: null })
+          openNewSessionView()
         }
         const timer = window.setTimeout(check, 400)
         const observer = typeof MutationObserver === 'function'
@@ -3770,7 +3779,7 @@ ${MARKDOWN_CSS}
     }
 
     return {
-      inject: ['slots', 'locale'],
+      inject: ['slots', 'locale', 'uiWorkspace'],
       apply,
     }
   },
