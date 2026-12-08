@@ -3019,27 +3019,63 @@ window.__ModuleLoader__.load({
 
     /** The Session the page is showing, reported by the conversation header. */
     let currentSessionId = null
-    /* Set while "open a new session" is switching away: the old Session is still
-       the current one for a moment, and re-gating it would pop the dialog twice. */
-    let suppressedSessionId = null
+    let leavingSessionId = null
+    let coverNode = null
 
-    function gateIfLocked(sessionId) {
+    function showCover() {
+      if (coverNode !== null) return
+      if (typeof document === 'undefined' || document.body === undefined || document.body === null) return
+      const cover = document.createElement('div')
+      cover.className = 'cf-cover'
+      document.body.append(cover)
+      coverNode = cover
+    }
+
+    function hideCover() {
+      if (coverNode === null) return
+      if (typeof coverNode.remove === 'function') coverNode.remove()
+      coverNode = null
+    }
+
+    /* A locked Session must never be readable. Cover the frame, then leave for a
+       fresh Session; the cover lifts only after another Session is on screen. */
+    function leaveLockedSession(sessionId) {
       if (sessionGate.value !== null) return false
-      if (suppressedSessionId !== null && suppressedSessionId === sessionId) return false
       if (!shouldGateSession(sessionId)) return false
+      if (leavingSessionId === sessionId) return false
+      leavingSessionId = sessionId
+      showCover()
+      if (openNewSessionView()) {
+        window.setTimeout(() => {
+          /* Nothing moved: uncover and ask for the password instead. */
+          if (leavingSessionId === sessionId) {
+            hideCover()
+            leavingSessionId = null
+            sessionGate.open({ sessionId, mode: 'startup', replay: null })
+          }
+        }, 3000)
+        return true
+      }
+      hideCover()
+      leavingSessionId = null
       sessionGate.open({ sessionId, mode: 'startup', replay: null })
       return true
     }
 
-    /** Mounted once per open Session. Gates immediately when that Session is
-        locked, so a restored transcript never shows before the check runs. */
+    /** Mounted once per open Session: leaves at once when it is locked. */
     function SessionLockProbe(props) {
       useEffect(() => {
         const sessionId = typeof props.sessionId === 'string' ? props.sessionId : ''
         if (sessionId === '') return
         currentSessionId = sessionId
-        if (suppressedSessionId !== null && suppressedSessionId !== sessionId) suppressedSessionId = null
-        gateIfLocked(sessionId)
+        if (!shouldGateSession(sessionId)) {
+          if (leavingSessionId !== null && leavingSessionId !== sessionId) {
+            leavingSessionId = null
+            hideCover()
+          }
+          return
+        }
+        leaveLockedSession(sessionId)
       }, [props.sessionId])
       return null
     }
@@ -3090,11 +3126,9 @@ window.__ModuleLoader__.load({
          sidebar renders no rows at all. */
       useEffect(() => {
         const check = () => {
-          if (sessionGate.value !== null) return
           const sessionId = currentSessionId !== null ? currentSessionId : selectedSessionId()
           if (sessionId === null) return
-          if (!shouldGateSession(sessionId)) return
-          sessionGate.open({ sessionId, mode: 'startup', replay: null })
+          leaveLockedSession(sessionId)
         }
         const timer = window.setTimeout(check, 400)
         const observer = typeof MutationObserver === 'function'
@@ -3617,6 +3651,8 @@ h5.cf-md-heading,h6.cf-md-heading{font-size:16px}
 .cf-scrim{position:fixed;inset:0;z-index:2147483001;display:flex;align-items:center;justify-content:center;padding:24px;background:rgba(0,0,0,.28);pointer-events:auto;animation:cf-fade 200ms var(--cf-ease) backwards}
 /* The startup gate hides a restored transcript, so its veil is solid. */
 .cf-scrim.is-opaque{background:var(--dsw-alias-bg-base,#fff)}
+/* Covers the frame while a locked Session is being left for a fresh one. */
+.cf-cover{position:fixed;inset:0;z-index:2147483100;background:var(--dsw-alias-bg-base,#fff);animation:cf-fade 80ms var(--cf-ease) backwards}
 @keyframes cf-fade{from{opacity:0}to{opacity:1}}
 .cf-dialog{width:min(460px,100%);max-height:min(82vh,720px);display:flex;flex-direction:column;border:0;border-radius:var(--dsw-radius-panel,28px);background:var(--dsw-alias-bg-base,#fff);box-shadow:var(--dsw-elevation-prominent,0 0 0 .5px rgba(0,0,0,.16),0 3px 8px rgba(0,0,0,.04),0 0 20px rgba(0,0,0,.05));overflow:hidden;animation:cf-sheet 300ms var(--cf-ease) backwards}
 @keyframes cf-sheet{from{opacity:0;transform:translate3d(0,18px,0) scale(.985)}to{opacity:1;transform:none}}
